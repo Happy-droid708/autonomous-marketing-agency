@@ -207,6 +207,7 @@ def detect_missing_references(
     workflow: str = "all",
     *,
     max_age_days: int = 30,
+    write_manifest: bool = True,
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
     """Inspect existing references for a brand + workflow and identify missing or stale gaps."""
@@ -218,7 +219,8 @@ def detect_missing_references(
     if not brand_data:
         raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
 
-    wm.init_brand_tree(brand_dir)
+    if write_manifest:
+        wm.init_brand_tree(brand_dir)
     norm_wf = normalize_workflow_name(workflow)
     workflows_to_check = list(CANONICAL_WORKFLOWS.keys()) if norm_wf == "all" else [norm_wf]
 
@@ -254,7 +256,11 @@ def detect_missing_references(
             "target_output_file": str(intel_file),
         }
 
-    manifest_path = build_reference_manifest(norm_brand, workspace_root=root)
+    manifest_path = (
+        build_reference_manifest(norm_brand, workspace_root=root)
+        if write_manifest
+        else (brand_dir / "references" / "reference-manifest.json")
+    )
     return {
         "brand_id": norm_brand,
         "workflow": norm_wf,

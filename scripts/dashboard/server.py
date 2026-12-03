@@ -1521,10 +1521,15 @@ DASHBOARD_HTML = """<!doctype html>
     }
 
     async function refresh() {
-      const q = currentBrand ? ("?brand=" + encodeURIComponent(currentBrand)) : "";
-      const res = await fetch("/api/status" + q);
-      const d = await res.json();
-      applyState(d, false);
+      try {
+        const q = currentBrand ? ("?brand=" + encodeURIComponent(currentBrand)) : "";
+        const res = await fetch("/api/status" + q);
+        if (!res.ok) return;
+        const d = await res.json();
+        applyState(d, false);
+      } catch {
+        document.getElementById("liveText").textContent = "RECONNECTING...";
+      }
     }
 
     function connectSSE() {

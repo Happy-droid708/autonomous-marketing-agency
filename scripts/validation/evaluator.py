@@ -171,7 +171,7 @@ def evaluate_brand_workspace(brand_id: str, workspace_root: str | Path | None = 
                 parity_issues.append(f"Quora draft '{jf.name}' missing companion .txt export")
 
     # Workflow reference readiness
-    gaps = _load_ref_engine().detect_missing_references(norm_brand, "all", workspace_root=root)
+    gaps = _load_ref_engine().detect_missing_references(norm_brand, "all", write_manifest=False, workspace_root=root)
     missing_wf_count = len(gaps.get("missing_items", []))
     ref_readiness_pct = max(0, round(((5 - missing_wf_count) / 5) * 100))
 
