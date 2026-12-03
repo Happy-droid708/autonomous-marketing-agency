@@ -17,12 +17,14 @@ if str(SCRIPTS_DIR) not in sys.path:
 from agency_core import (
     append_jsonl,
     read_json,
+    record_workspace_hint,
     resolve_brand_dir,
     resolve_campaign_dir,
     resolve_workspace,
     slugify,
     utc_now_iso,
     write_json_atomic,
+    write_text_atomic,
 )
 from security.sanitizer import redact_secrets, resolve_safe_path
 from validation.schema_validator import SCHEMAS_DIR, validate_against_schema
@@ -169,7 +171,45 @@ def init_workspace(workspace_root: str | Path | None = None) -> Path:
         (root / "templates" / sub).mkdir(parents=True, exist_ok=True)
     for sub in SYSTEM_SUBDIRS:
         (root / "system" / sub).mkdir(parents=True, exist_ok=True)
+    install_workspace_launchers(root)
+    record_workspace_hint(root)
     return root
+
+
+def install_workspace_launchers(workspace_root: Path) -> None:
+    """Write cross-shell CLI launchers (agency.ps1, agency.cmd, open-dashboard.ps1) inside workspace root."""
+    skill_scripts = SCRIPTS_DIR.resolve()
+    agency_py = str((skill_scripts / "agency.py").resolve())
+    server_py = str((skill_scripts / "dashboard" / "server.py").resolve())
+
+    ps1 = (
+        "$ErrorActionPreference = 'Stop'\n"
+        "$ws = $PSScriptRoot\n"
+        f"& python \"{agency_py}\" --workspace \"$ws\" @args\n"
+    )
+    cmd = (
+        "@echo off\r\n"
+        "setlocal\r\n"
+        "set \"WS=%~dp0\"\r\n"
+        "if \"%WS:~-1%\"==\"\\\" set \"WS=%WS:~0,-1%\"\r\n"
+        f"python \"{agency_py}\" --workspace \"%WS%\" %*\r\n"
+    )
+    open_dash = (
+        "$ws = $PSScriptRoot\n"
+        "$c = New-Object System.Net.Sockets.TcpClient\n"
+        "$up = $false\n"
+        "try { $ar = $c.BeginConnect('127.0.0.1', 8765, $null, $null); if ($ar.AsyncWaitHandle.WaitOne(250, $false)) { $c.EndConnect($ar); $up = $true } } catch {} finally { $c.Dispose() }\n"
+        "Start-Process 'http://127.0.0.1:8765/'\n"
+        "if (-not $up) {\n"
+        f"  & python \"{server_py}\" --workspace \"$ws\" --host 127.0.0.1 --port 8765\n"
+        "}\n"
+    )
+    try:
+        write_text_atomic(workspace_root / "agency.ps1", ps1)
+        write_text_atomic(workspace_root / "agency.cmd", cmd)
+        write_text_atomic(workspace_root / "open-dashboard.ps1", open_dash)
+    except OSError:
+        pass
 
 
 def init_brand_tree(brand_dir: Path) -> list[str]:
@@ -410,6 +450,7 @@ def select_brand(brand_id: str, workspace_root: str | Path | None = None) -> dic
         "selected_at": utc_now_iso(),
     }
     write_json_atomic(root / "system" / "active-brand.json", state)
+    record_workspace_hint(root)
     return state
 
 
@@ -489,7 +530,7 @@ def update_brand_memory(
         "## Workflow History",
         *([f"- `{w.get('timestamp')}` **{w.get('workflow')}**: {w.get('summary', '')}" for w in mem["workflow_history"][-20:]] or ["- _None yet_"]),
     ]
-    (brand_dir / "memory" / "brand-memory.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    write_text_atomic(brand_dir / "memory" / "brand-memory.md", "\n".join(md_lines) + "\n")
     return mem
 
 

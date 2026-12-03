@@ -15,7 +15,40 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from agency_core import resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic
+from agency_core import resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic, write_text_atomic
+from security.sanitizer import resolve_safe_path
+
+
+def find_ffmpeg_binary(name: str = "ffmpeg") -> str | None:
+    """Locate ffmpeg or ffprobe on PATH, common Windows package directories, or imageio-ffmpeg."""
+    direct = shutil.which(name)
+    if direct:
+        return direct
+    exe = f"{name}.exe" if sys.platform == "win32" else name
+    home = Path.home()
+    candidates = [
+        Path("C:/ffmpeg/bin") / exe,
+        Path("C:/Program Files/ffmpeg/bin") / exe,
+        home / "scoop" / "shims" / exe,
+        home / "AppData" / "Local" / "Microsoft" / "WinGet" / "Links" / exe,
+    ]
+    for cand in candidates:
+        if cand.exists() and cand.is_file():
+            return str(cand.resolve())
+    winget_root = home / "AppData" / "Local" / "Microsoft" / "WinGet" / "Packages"
+    if winget_root.exists():
+        for found in winget_root.glob(f"*FFmpeg*/**/{exe}"):
+            if found.is_file():
+                return str(found.resolve())
+    if name == "ffmpeg":
+        try:
+            import imageio_ffmpeg  # type: ignore
+            ff = imageio_ffmpeg.get_ffmpeg_exe()
+            if ff and Path(ff).exists():
+                return str(Path(ff).resolve())
+        except Exception:
+            pass
+    return None
 
 
 PLATFORM_PRESETS: dict[str, dict[str, Any]] = {
@@ -236,17 +269,24 @@ def build_ffmpeg_command(plan: dict[str, Any], brand_dir: Path) -> list[str]:
     out_rel = plan.get("output_path") or f"{preset['export_subdir']}/{slugify(plan['project_id'])}-{platform}.mp4"
 
     ve_dir = brand_dir / "video-editing"
-    cmd: list[str] = ["ffmpeg", "-y"]
+    ffmpeg_bin = find_ffmpeg_binary("ffmpeg") or "ffmpeg"
+    cmd: list[str] = [ffmpeg_bin, "-y"]
     filter_parts: list[str] = []
     input_idx = 0
 
     clip_labels: list[str] = []
     for c in clips:
-        src = str((ve_dir / c["path"]).resolve())
-        if c.get("start") is not None:
-            cmd.extend(["-ss", str(c["start"])])
-        if c.get("duration") is not None:
-            cmd.extend(["-t", str(c["duration"])])
+        raw_c = Path(c["path"])
+        src_path = resolve_safe_path(brand_dir, str(raw_c)) if (brand_dir / raw_c).exists() else resolve_safe_path(ve_dir, str(raw_c))
+        src = str(src_path)
+        is_still = src_path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
+        if is_still:
+            cmd.extend(["-loop", "1", "-t", str(c.get("duration") or 3.0)])
+        else:
+            if c.get("start") is not None:
+                cmd.extend(["-ss", str(c["start"])])
+            if c.get("duration") is not None:
+                cmd.extend(["-t", str(c["duration"])])
         cmd.extend(["-i", src])
         lbl = f"v{input_idx}"
         filter_parts.append(
@@ -366,21 +406,23 @@ def save_edit_plan(
     cmd = build_ffmpeg_command(plan, brand_dir)
     cmd_str = subprocess.list2cmdline(cmd)
 
+    ffmpeg_bin = find_ffmpeg_binary("ffmpeg")
     plan_payload = {
         **plan,
         "brand_id": slugify(brand_id),
-        "ffmpeg_available": bool(shutil.which("ffmpeg")),
+        "ffmpeg_available": bool(ffmpeg_bin),
+        "ffmpeg_binary": ffmpeg_bin,
         "ffmpeg_command": cmd,
         "updated_at": utc_now_iso(),
     }
     plan_path = write_json_atomic(proj_dir / f"{pid}-edit-plan.json", plan_payload)
     ps1_path = proj_dir / f"{pid}-render.ps1"
-    ps1_path.write_text(f"# Auto-generated precision edit render script for {brand_id}\n{cmd_str}\n", encoding="utf-8")
+    write_text_atomic(ps1_path, f"# Auto-generated precision edit render script for {brand_id}\n{cmd_str}\n")
 
     rendered = False
     render_error = None
     if execute_ffmpeg:
-        if not shutil.which("ffmpeg"):
+        if not ffmpeg_bin:
             render_error = "ffmpeg_not_installed_on_path"
         else:
             proc = subprocess.run(cmd, capture_output=True, text=True)
@@ -414,6 +456,9 @@ def discover_video_assets(brand_id: str, workspace_root: str | Path | None = Non
         "references": ve_dir / "references",
         "brand_ref_videos": brand_dir / "references" / "videos",
         "brand_ref_images": brand_dir / "references" / "images",
+        "user_supplied_videos": brand_dir / "references" / "user-supplied" / "videos",
+        "user_supplied_images": brand_dir / "references" / "user-supplied" / "images",
+        "user_supplied_audio": brand_dir / "references" / "user-supplied" / "audio",
     }
     inventory: dict[str, list[dict[str, Any]]] = {}
     for key, folder in buckets.items():
@@ -428,10 +473,14 @@ def discover_video_assets(brand_id: str, workspace_root: str | Path | None = Non
                         "size_bytes": fp.stat().st_size,
                     })
         inventory[key] = items
+    ffmpeg_bin = find_ffmpeg_binary("ffmpeg")
+    ffprobe_bin = find_ffmpeg_binary("ffprobe")
     return {
         "brand_id": slugify(brand_id),
-        "ffmpeg_available": bool(shutil.which("ffmpeg")),
-        "ffprobe_available": bool(shutil.which("ffprobe")),
+        "ffmpeg_available": bool(ffmpeg_bin),
+        "ffprobe_available": bool(ffprobe_bin),
+        "ffmpeg_binary": ffmpeg_bin,
+        "ffprobe_binary": ffprobe_bin,
         "counts": {k: len(v) for k, v in inventory.items()},
         "assets": inventory,
     }

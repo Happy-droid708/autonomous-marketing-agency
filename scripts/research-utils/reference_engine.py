@@ -283,6 +283,24 @@ def detect_missing_references(
         for p in d.rglob("*")
         if p.is_file() and p.name.lower() != "readme.md"
     })
+    user_supplied_by_category: dict[str, list[str]] = {}
+    sup_root = brand_dir / "references" / "user-supplied"
+    for bucket in ("images", "videos", "audio", "competitors", "documents"):
+        b_dir = sup_root / bucket
+        user_supplied_by_category[bucket] = [
+            str(p.resolve())
+            for p in sorted(b_dir.rglob("*"))
+            if p.is_file() and p.name.lower() != "readme.md"
+        ] if b_dir.exists() else []
+    user_supplied_notes: list[dict[str, str]] = []
+    for doc_path_str in user_supplied_by_category["documents"][:6]:
+        dp = Path(doc_path_str)
+        if dp.suffix.lower() in {".md", ".txt", ".json", ".csv"}:
+            raw_txt = dp.read_text(encoding="utf-8", errors="ignore")[:500]
+            clean_note = sanitize_untrusted_text(raw_txt, source_url=dp.name)["sanitized_text"][:280]
+            if clean_note:
+                user_supplied_notes.append({"file": dp.name, "excerpt": clean_note})
+
     if ref_mode == "user_references":
         user_ref_status = "READY_WITH_USER_REFS" if user_supplied_files else "WAITING_FOR_USER_REFERENCES"
         needs_auto = False
@@ -300,9 +318,11 @@ def detect_missing_references(
         "workflow": norm_wf,
         "reference_mode": ref_mode,
         "user_reference_status": user_ref_status,
-        "user_supplied_root": str((brand_dir / "references" / "user-supplied").resolve()),
+        "user_supplied_root": str(sup_root.resolve()),
         "user_supplied_count": len(user_supplied_files),
         "user_supplied_files": user_supplied_files,
+        "user_supplied_by_category": user_supplied_by_category,
+        "user_supplied_notes": user_supplied_notes,
         "needs_auto_research": needs_auto,
         "missing_items": missing_items,
         "stale_keys": stale_keys,

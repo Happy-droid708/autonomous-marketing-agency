@@ -304,7 +304,10 @@ def build_dashboard_state(
             if dlq_path.exists():
                 for line in dlq_path.read_text(encoding="utf-8", errors="replace").splitlines():
                     if line.strip():
-                        dlq_records.append({"_path": dlq_path, **json.loads(line)})
+                        try:
+                            dlq_records.append({"_path": dlq_path, **json.loads(line)})
+                        except json.JSONDecodeError:
+                            continue
 
     done_tasks = [t for t in all_tasks if t.get("status") == "COMPLETED"]
     running_tasks = [t for t in all_tasks if t.get("status") == "RUNNING"]
@@ -397,7 +400,8 @@ def build_dashboard_state(
                 "viewer_url": _local_url(qp) if isinstance(qp, Path) and qp.exists() else None,
             })
 
-    if not shutil.which("ffmpeg"):
+    pe_mod = _load_mod("precision_edit", "video_editor/precision_edit.py")
+    if not pe_mod.find_ffmpeg_binary("ffmpeg"):
         render_scripts = list((brand_dir / "video-editing" / "projects").glob("*-render.ps1")) if (brand_dir / "video-editing" / "projects").exists() else []
         problems.append({
             "severity": "info",
@@ -1185,6 +1189,19 @@ DASHBOARD_HTML = """<!doctype html>
         <div class="clay-dd-menu" id="brandDdMenu" role="listbox"></div>
       </div>
 
+      <div style="display:flex;gap:6px">
+        <button type="button" class="btn" id="newBrandToggleBtn" style="flex:1;padding:6px 10px;font-size:11px">+ New Brand</button>
+      </div>
+      <div id="newBrandPanel" style="display:none;flex-direction:column;gap:6px;padding:10px;border-radius:14px;background:var(--clay-well);border:1px solid rgba(198,164,70,0.24)">
+        <input id="nbNameInput" type="text" placeholder="Brand name..." style="width:100%;font-size:12px" />
+        <input id="nbIndInput" type="text" placeholder="Industry (e.g. D2C Skincare)" style="width:100%;font-size:12px" />
+        <input id="nbWebInput" type="text" placeholder="Website URL (optional)" style="width:100%;font-size:12px" />
+        <div style="display:flex;gap:6px">
+          <button type="button" class="btn btn-gold" id="nbCreateBtn" style="flex:1">Create</button>
+          <button type="button" class="btn" id="nbCancelBtn">Cancel</button>
+        </div>
+      </div>
+
       <div class="sb-stats">
         <div class="sb-top-row">
           <div class="live-badge"><div class="live-dot"></div><span id="liveText">LIVE SSE</span></div>
@@ -1593,8 +1610,10 @@ DASHBOARD_HTML = """<!doctype html>
               <div class="mono-path" style="margin-top:4px">${esc(t.output_local_path || t.expected_output || "")}</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${t.status === "WAITING_FOR_APPROVAL" ? `<button class="btn btn-gold" id="approveTaskBtn" data-cid="${esc(t.campaign_id || "")}" data-tid="${esc(t.task_id || "")}">Approve Gate</button>` : ""}
+              ${(t.status === "FAILED" || t.status === "REQUIRES_REVIEW") ? `<button class="btn btn-gold" id="retryTaskBtn" data-cid="${esc(t.campaign_id || "")}" data-tid="${esc(t.task_id || "")}">Retry Task</button>` : ""}
               ${t.output_local_path ? `<button class="btn js-copy" data-path="${esc(t.output_local_path)}">Copy Output Path</button>` : ""}
-              <button class="btn btn-gold" data-sel-type="overview" data-sel-id="overview">Back to Overview</button>
+              <button class="btn" data-sel-type="overview" data-sel-id="overview">Back to Overview</button>
             </div>
           </div>
 
@@ -1659,6 +1678,30 @@ DASHBOARD_HTML = """<!doctype html>
 
         window.__CURRENT_FILES = files;
         loadInlinePreview(chosenFile || { local_path: t.output_local_path || "" });
+        const appBtn = document.getElementById("approveTaskBtn");
+        if (appBtn) {
+          appBtn.onclick = async () => {
+            const r = await fetch("/api/tasks/approve", {
+              method: "POST",
+              headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({ campaign_id: appBtn.getAttribute("data-cid"), task_id: appBtn.getAttribute("data-tid"), decision: "APPROVED" }),
+            }).then(x => x.json());
+            showToast(r.status ? ("Task updated -> " + r.status) : (r.error || "Approval failed"));
+            refresh(true);
+          };
+        }
+        const retBtn = document.getElementById("retryTaskBtn");
+        if (retBtn) {
+          retBtn.onclick = async () => {
+            const r = await fetch("/api/tasks/retry", {
+              method: "POST",
+              headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({ campaign_id: retBtn.getAttribute("data-cid"), task_id: retBtn.getAttribute("data-tid") }),
+            }).then(x => x.json());
+            showToast(r.status ? ("Requeued task -> " + r.status) : (r.error || "Retry failed"));
+            refresh(true);
+          };
+        }
         return;
       }
 
@@ -1887,6 +1930,7 @@ DASHBOARD_HTML = """<!doctype html>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${refMode === "user_references" ? `<button class="btn btn-gold" data-sel-type="section" data-sel-id="my-references">Open My References Drop</button>` : ""}
             <button class="btn js-copy" data-path="${esc((d.brand && d.brand.local_path) || d.workspace || "")}">Copy Brand Path</button>
+            <button class="btn" id="healWsBtn">Auto-Heal &amp; Sync</button>
             <button class="btn" id="detectRefsBtn">Run Gap Check</button>
             <button class="btn btn-gold" id="exportBriefBtn">Export Brief</button>
           </div>
@@ -1945,6 +1989,16 @@ DASHBOARD_HTML = """<!doctype html>
           </div>
         </div>`;
 
+      const healBtn = document.getElementById("healWsBtn");
+      if (healBtn) {
+        healBtn.onclick = async () => {
+          const res = await fetch("/api/workspace/heal", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({brand_id: currentBrand}) });
+          const r = await res.json();
+          const b0 = (r.brands && r.brands[0]) || {};
+          showToast("Synced & healed! Health: " + (b0.health_score ?? "OK") + " (fixed " + (b0.companion_txt_repaired || 0) + " .txt)");
+          refresh(true);
+        };
+      }
       const detBtn = document.getElementById("detectRefsBtn");
       if (detBtn) {
         detBtn.onclick = async () => {
@@ -2043,6 +2097,37 @@ DASHBOARD_HTML = """<!doctype html>
 
     const brandDd = document.getElementById("brandDropdown");
     const brandTrigger = document.getElementById("brandDdTrigger");
+    const nbToggle = document.getElementById("newBrandToggleBtn");
+    const nbPanel = document.getElementById("newBrandPanel");
+    if (nbToggle && nbPanel) {
+      nbToggle.onclick = () => {
+        const vis = nbPanel.style.display === "flex";
+        nbPanel.style.display = vis ? "none" : "flex";
+        if (!vis) document.getElementById("nbNameInput")?.focus();
+      };
+      document.getElementById("nbCancelBtn").onclick = () => { nbPanel.style.display = "none"; };
+      document.getElementById("nbCreateBtn").onclick = async () => {
+        const name = (document.getElementById("nbNameInput")?.value || "").trim();
+        const industry = (document.getElementById("nbIndInput")?.value || "").trim() || "General";
+        const website = (document.getElementById("nbWebInput")?.value || "").trim();
+        if (!name) { showToast("Enter a brand name first"); return; }
+        const r = await fetch("/api/brand/new", {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ name, industry, website }),
+        }).then(x => x.json());
+        if (r.brand_id) {
+          nbPanel.style.display = "none";
+          currentBrand = r.brand_id;
+          selected = { type: "overview", id: "overview" };
+          showToast("Created brand: " + name);
+          refresh(true);
+          connectSSE();
+        } else {
+          showToast(r.error || "Could not create brand");
+        }
+      };
+    }
     brandTrigger.addEventListener("click", (e) => {
       e.stopPropagation();
       const isOpen = brandDd.classList.toggle("open");
@@ -2455,6 +2540,39 @@ def make_handler(workspace_root: str | Path | None = None):
                 elif parsed.path == "/api/brief/export":
                     ag = _load_mod("agency", "agency.py")
                     res = ag.export_executive_brief(body_json.get("brand_id", ""), workspace_root=root)
+                elif parsed.path == "/api/workspace/heal":
+                    ag = _load_mod("agency", "agency.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = ag.auto_heal_workspace(body_json.get("brand_id") or None, workspace_root=root)
+                elif parsed.path == "/api/brand/new":
+                    re_eng = _load_mod("reference_engine", "research-utils/reference_engine.py")
+                    with _BRAND_WRITE_LOCK:
+                        prep = re_eng.prepare_workflow(
+                            "campaign",
+                            new_brand_name=body_json.get("name", ""),
+                            industry=body_json.get("industry", "General"),
+                            website_url=body_json.get("website", ""),
+                            reference_mode=body_json.get("mode", "auto"),
+                            workspace_root=root,
+                        )
+                        res = {"brand_id": (prep.get("brand") or {}).get("brand_id"), **prep}
+                elif parsed.path == "/api/tasks/approve":
+                    te = _load_mod("task_engine", "task_engine/engine.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = te.resolve_approval(
+                            body_json.get("campaign_id", ""),
+                            body_json.get("task_id", ""),
+                            body_json.get("decision", "APPROVED"),
+                            body_json.get("notes", ""),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/tasks/retry":
+                    te = _load_mod("task_engine", "task_engine/engine.py")
+                    with _BRAND_WRITE_LOCK:
+                        cid = body_json.get("campaign_id", "")
+                        tid = body_json.get("task_id", "")
+                        dlq_hits = [d for d in te.list_dead_letters(cid, workspace_root=root) if d.get("task_id") == tid]
+                        res = te.replay_dead_letter(cid, tid, workspace_root=root) if dlq_hits else te.start_task(cid, tid, workspace_root=root)
                 else:
                     self.send_response(404)
                     self.end_headers()

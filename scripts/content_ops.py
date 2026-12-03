@@ -15,7 +15,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from agency_core import read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso
+from agency_core import read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_text_atomic
 from security.sanitizer import redact_secrets
 
 AI_SLOP_PHRASES = [
@@ -28,15 +28,22 @@ AI_SLOP_PHRASES = [
     "game changer",
     "unlock the power",
     "unleash the power",
+    "leverage the power",
     "revolutionize the way",
     "testament to",
     "it is important to note",
+    "crucial to remember",
     "moreover, in conclusion",
+    "in conclusion",
     "seamlessly integrate",
     "elevate your",
     "tapestry of",
     "double-edged sword",
     "dive deep into",
+    "navigate the complexities",
+    "foster a sense of",
+    "multifaceted",
+    "realm of",
 ]
 
 FABRICATED_STAT_RE = re.compile(
@@ -71,11 +78,17 @@ def lint_humanized_copy(text: str) -> dict[str, Any]:
     fabricated_hits = FABRICATED_STAT_RE.findall(text)
 
     # Split prose sentences ignoring markdown headings/urls
+    headings = re.findall(r"^#{1,6}\s+.+$", text, flags=re.MULTILINE)
+    bullets = re.findall(r"^\s*(?:[-*+]|\d+\.)\s+", text, flags=re.MULTILINE)
     clean_prose = re.sub(r"^#{1,6}.*$", "", text, flags=re.MULTILINE)
     clean_prose = re.sub(r"https?://\S+", "", clean_prose)
     sentences = [s.strip() for s in re.split(r"[.!?]+", clean_prose) if len(s.strip().split()) >= 3]
     lengths = [len(s.split()) for s in sentences]
     words = len(re.findall(r"\b\w+\b", clean_prose))
+
+    paras = [p.strip() for p in re.split(r"\n\s*\n", clean_prose) if len(p.strip().split()) >= 6]
+    openers = [p.split()[0].lower().strip(",.;:") for p in paras if p.split()]
+    repeated_openers = sum(1 for i in range(1, len(openers)) if openers[i] == openers[i - 1])
 
     avg_len = round(statistics.mean(lengths), 1) if lengths else 0.0
     burstiness_sd = round(statistics.pstdev(lengths), 1) if len(lengths) >= 2 else 0.0
@@ -83,11 +96,24 @@ def lint_humanized_copy(text: str) -> dict[str, Any]:
     score = 100
     score -= min(45, len(cliches_found) * 15)
     score -= min(30, len(fabricated_hits) * 30)
+    score -= min(10, repeated_openers * 5)
     if len(lengths) >= 4 and burstiness_sd < 3.0:
         score -= 10  # monotone sentence pacing
     if words < 120:
         score -= 10  # thin copy penalty
     score = max(0, min(100, score))
+
+    suggestions: list[str] = []
+    if cliches_found:
+        suggestions.append("Replace AI-cliché phrasing: " + ", ".join(cliches_found[:4]))
+    if len(lengths) >= 4 and burstiness_sd < 3.0:
+        suggestions.append("Vary sentence rhythm (mix short 6-10 word lines with deeper explanations)")
+    if repeated_openers:
+        suggestions.append("Vary consecutive paragraph openings so paragraphs start freshly")
+    if words >= 180 and not headings:
+        suggestions.append("Add scannable section subheadings (##) to improve reading clarity")
+    if words < 120:
+        suggestions.append("Expand draft with concrete brand proof points and reader FAQs")
 
     return {
         "human_score": score,
@@ -96,8 +122,12 @@ def lint_humanized_copy(text: str) -> dict[str, Any]:
         "sentence_count": len(sentences),
         "avg_sentence_words": avg_len,
         "sentence_burstiness_sd": burstiness_sd,
+        "heading_count": len(headings),
+        "list_count": len(bullets),
+        "repeated_openers": repeated_openers,
         "cliche_hits": cliches_found,
         "fabricated_metric_hits": fabricated_hits,
+        "suggestions": suggestions,
         "passed": score >= 75 and not fabricated_hits,
     }
 
@@ -188,8 +218,8 @@ def save_blog_post(
     slug = slugify(title)
     md_path = gen_dir / f"{slug}.md"
     txt_path = gen_dir / f"{slug}.txt"
-    md_path.write_text(full_md, encoding="utf-8")
-    txt_path.write_text(_markdown_to_plain_text(full_md), encoding="utf-8")
+    write_text_atomic(md_path, full_md)
+    write_text_atomic(txt_path, _markdown_to_plain_text(full_md))
 
     wm.update_brand_memory(
         norm_brand,
@@ -204,6 +234,55 @@ def save_blog_post(
         "txt_path": str(txt_path.resolve()),
         "lint": lint,
     }
+
+
+def generate_blog_outline(
+    brand_id: str,
+    topic: str,
+    *,
+    target_keyword: str = "",
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Generate a grounded newspaper + Quora FAQ editorial outline inside brands/<id>/blogs/drafts/."""
+    brief = build_quora_to_blog_brief(brand_id, workspace_root=workspace_root)
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_dir = resolve_brand_dir(root, norm_brand)
+    brand_data = read_json(brand_dir / "brand.json") or {}
+
+    kw = target_keyword or (brief["target_blog_keywords"][0] if brief["target_blog_keywords"] else topic)
+    doc_dir = brand_dir / "references" / "user-supplied" / "documents"
+    user_docs = [p.name for p in sorted(doc_dir.glob("*")) if p.is_file() and p.name.lower() != "readme.md"] if doc_dir.exists() else []
+    q_lines = "\n".join(f"- {q.get('question_text', '')} ({q.get('platform', 'quora')})" for q in brief["quora_questions"][:5]) or "- Add 2-3 high-intent customer questions before drafting"
+
+    outline_md = f"""# Editorial Outline: {topic}
+
+- **Brand:** {brand_data.get('brand_name', norm_brand)} ({norm_brand})
+- **Primary Keyword:** `{kw}`
+- **Generated At:** {utc_now_iso()}
+- **Value Proposition Anchor:** {brand_data.get('identity', {}).get('value_proposition', 'Ground in verified brand positioning')}
+
+## 1. Newspaper-Style Lead (Hook Without Fluff)
+- Open with a concrete tension, observation, or real buyer question around **{topic}**.
+- Keep sentences varied in rhythm; zero generic AI openers.
+
+## 2. Core Reader Questions (Quora / Community Evidence)
+{q_lines}
+
+## 3. Evidence & Comparison Breakdown
+- Supporting Keywords: {', '.join(brief['target_blog_keywords'][:6]) or kw}
+- User-Supplied Reference Briefs: {', '.join(user_docs) or 'None uploaded yet'}
+- Editorial / Newspaper Reference Files: {len(brief['blog_reference_files'])} available
+
+## 4. Practical Takeaways & Non-Pushy Brand Integration
+- Actionable checklist for readers before pointing subtly to {brand_data.get('website_url') or norm_brand}.
+"""
+    drafts_dir = brand_dir / "blogs" / "drafts"
+    drafts_dir.mkdir(parents=True, exist_ok=True)
+    slug = slugify(topic)
+    md_path = write_text_atomic(drafts_dir / f"{slug}-outline.md", outline_md)
+    txt_path = write_text_atomic(drafts_dir / f"{slug}-outline.txt", _markdown_to_plain_text(outline_md))
+    return {"brand_id": norm_brand, "topic": topic, "md_path": str(md_path.resolve()), "txt_path": str(txt_path.resolve())}
 
 
 def main(argv: list[str] | None = None) -> int:

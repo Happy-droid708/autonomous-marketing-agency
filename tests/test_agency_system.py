@@ -890,6 +890,92 @@ class ProductionMarketingAgencyTests(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_23_five_x_reliability_dag_heal_outline_and_command_center(self) -> None:
+        wm = _load_module("workspace_manager", "asset-manager/workspace_manager.py")
+        te = _load_module("engine", "task_engine/engine.py")
+        ag = _load_module("agency", "agency.py")
+        co = _load_module("content_ops", "content_ops.py")
+        dash = _load_module("dashboard_server", "dashboard/server.py")
+        re_eng = _load_module("reference_engine", "research-utils/reference_engine.py")
+
+        wm.create_brand("Apex Studio", "Video Production", website_url="https://apexstudio.example", workspace_root=self.ws)
+        self.assertTrue((self.ws / "agency.ps1").exists())
+        self.assertTrue((self.ws / "agency.cmd").exists())
+        self.assertTrue((self.ws / "open-dashboard.ps1").exists())
+        prev_cwd = Path.cwd()
+        try:
+            import os
+            os.chdir(self.ws)
+            self.assertEqual(resolve_workspace(None).resolve(), self.ws.resolve())
+        finally:
+            os.chdir(prev_cwd)
+        camp = wm.create_campaign("apex-studio", "q1-launch", "full_launch", "full-campaign", workspace_root=self.ws)
+        dag1 = te.bootstrap_campaign_dag(camp["campaign_id"], workflow="campaign", workspace_root=self.ws)
+        dag2 = te.bootstrap_campaign_dag(camp["campaign_id"], workflow="campaign", workspace_root=self.ws)
+        self.assertEqual(len(dag1["tasks_bootstrapped"]), 8)
+        self.assertEqual(dag1["tasks_bootstrapped"], dag2["tasks_bootstrapped"])
+
+        te.start_task(camp["campaign_id"], "01-brand-intel", workspace_root=self.ws)
+        te.request_approval(camp["campaign_id"], "01-brand-intel", "intel", "Approve brief", workspace_root=self.ws)
+        # Add standalone fail + malformed DLQ line resilience check
+        te.add_task(camp["campaign_id"], "99-retry-check", "qa", "Check DLQ recovery", "quality-reports/", max_retries=0, workspace_root=self.ws)
+        te.start_task(camp["campaign_id"], "99-retry-check", workspace_root=self.ws)
+        te.fail_task(camp["campaign_id"], "99-retry-check", "503 temporary outage", allow_retry=False, workspace_root=self.ws)
+        dlq_p = self.ws / "system" / "dead-letters" / f"{camp['campaign_id']}.jsonl"
+        dlq_p.write_text(dlq_p.read_text(encoding="utf-8") + "{corrupt-truncated-line\n", encoding="utf-8")
+
+        outl = co.generate_blog_outline("apex-studio", "How Studio Workflows Work", target_keyword="studio workflows", workspace_root=self.ws)
+        self.assertTrue(Path(outl["md_path"]).exists())
+        self.assertTrue(Path(outl["txt_path"]).exists())
+        lint = co.lint_humanized_copy("## Intro\n\nFurthermore, this is a game-changer.\n\nThe studio built better tools. Short line works well.")
+        self.assertIn("suggestions", lint)
+        self.assertGreaterEqual(lint["heading_count"], 1)
+
+        # Save a blog and delete its companion .txt to verify auto_heal restores 100% parity
+        blog = co.save_blog_post("apex-studio", "Field Guide", "Real editors measure pacing across real shots. Short cuts keep viewers focused.\n\nSecond paragraph compares natural lighting with controlled sound.", workspace_root=self.ws)
+        Path(blog["txt_path"]).unlink()
+        heal = ag.auto_heal_workspace("apex-studio", workspace_root=self.ws)
+        self.assertTrue(Path(blog["txt_path"]).exists())
+        self.assertEqual(heal["brands"][0]["companion_txt_repaired"], 1)
+
+        # Categorized references check
+        gaps = re_eng.detect_missing_references("apex-studio", "all", workspace_root=self.ws)
+        self.assertIn("user_supplied_by_category", gaps)
+
+        import threading
+        import urllib.request
+        srv = dash.ThreadingHTTPServer(("127.0.0.1", 0), dash.make_handler(self.ws))
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            def _post(path: str, data: dict) -> dict:
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}{path}",
+                    data=json.dumps(data).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with opener.open(req, timeout=5) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+
+            app_res = _post("/api/tasks/approve", {"campaign_id": camp["campaign_id"], "task_id": "01-brand-intel", "decision": "APPROVED"})
+            self.assertEqual(app_res["status"], "COMPLETED")
+            ret_res = _post("/api/tasks/retry", {"campaign_id": camp["campaign_id"], "task_id": "99-retry-check"})
+            self.assertEqual(ret_res["status"], "PENDING")
+            nb_res = _post("/api/brand/new", {"name": "Nova Labs", "industry": "Biotech"})
+            self.assertEqual(nb_res["brand_id"], "nova-labs")
+            heal_http = _post("/api/workspace/heal", {"brand_id": "apex-studio"})
+            self.assertEqual(heal_http["brands"][0]["brand_id"], "apex-studio")
+
+            with opener.open(f"http://127.0.0.1:{port}/api/status?brand=apex-studio", timeout=5) as st_resp:
+                st = json.loads(st_resp.read().decode("utf-8"))
+                self.assertGreaterEqual(len(st["tasks"]), 8)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

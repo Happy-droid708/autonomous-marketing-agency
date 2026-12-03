@@ -31,9 +31,9 @@ python "C:/Users/Happy/.gemini/config/skills/autonomous-marketing-agency/scripts
 Use either the single unified CLI (`python scripts/agency.py ...`) or the interactive `/` workflows:
 - **Two Reference Operating Modes (per Brand):**
   1. **`auto` (`Auto System`)** — Autonomous end-to-end research, `/auto-make-references`, keyword clustering, blogs, video edit plans & campaign execution.
-  2. **`user_references` (`My References`)** — You supply all visual, video, audio, competitor & document references (`brands/<id>/references/user-supplied/` or via dashboard upload); workflows build strictly from your supplied references without overriding them. Switch anytime via `agency.py set-mode --brand-id <id> --mode auto|user_references` or the sidebar toggle at `http://127.0.0.1:8765/`.
-- **Unified OS CLI:** `brands`, `new-brand`, `select-brand`, `set-mode`, `ingest-refs`, `workflow <name>`, `auto-refs`, `doctor`, `export-brief`, `dashboard`.
-- **Content & Video Modules:** [content_ops.py](./scripts/content_ops.py) (`lint`, `blog-brief`, `save-blog` with anti-AI-slop scoring & paired `.md`/`.txt` exports) and [precision_edit.py](./scripts/video_editor/precision_edit.py) (`discover`, `make-icon`, `build-plan`).
+  2. **`user_references` (`My References`)** — You supply all visual, video, audio, competitor & document references (`brands/<id>/references/user-supplied/` or via drag-drop/paste upload); workflows build strictly from your supplied references without overriding them. Switch anytime via `agency.py set-mode --brand-id <id> --mode auto|user_references` or the sidebar toggle at `http://127.0.0.1:8765/`.
+- **Unified OS CLI:** `brands`, `new-brand`, `select-brand`, `set-mode`, `ingest-refs`, `workflow <name>`, `auto-refs`, `init-dag`, `approve-task`, `replay-dlq`, `heal`, `blog-outline`, `doctor`, `export-brief`, `dashboard`.
+- **Content & Video Modules:** [content_ops.py](./scripts/content_ops.py) (`lint`, `blog-brief`, `save-blog`, `generate_blog_outline` with expanded anti-AI-slop & rhythm scoring + paired `.md`/`.txt` exports) and [precision_edit.py](./scripts/video_editor/precision_edit.py) (`discover`, `make-icon`, `build-plan` with cross-platform FFmpeg discovery & still-to-video support).
 
 Every workflow supports both **`/brands -> <Brand> -> /<workflow>`** AND **`/<workflow> -> /new-brand`**:
 1. **`/brands`** ([commands/brands.md](./commands/brands.md)) — Show active brand + all saved brands (`brand_name`, `brand_id`, reference asset counts/paths), select a brand (`select-brand`), or create **`/new-brand`**.

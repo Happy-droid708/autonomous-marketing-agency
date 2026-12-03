@@ -433,11 +433,15 @@ def list_dead_letters(campaign_id: str, workspace_root: str | Path | None = None
     if not path.exists():
         return []
     records = []
-    with path.open("r", encoding="utf-8") as handle:
+    with path.open("r", encoding="utf-8", errors="replace") as handle:
         for line in handle:
             line = line.strip()
-            if line:
+            if not line:
+                continue
+            try:
                 records.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
     return records
 
 
@@ -630,6 +634,41 @@ def cost_report(campaign_id: str, workspace_root: str | Path | None = None) -> d
     return {"campaign_id": campaign_id, "task_counts": status_counts, "usage_totals": totals}
 
 
+def bootstrap_campaign_dag(
+    campaign_id: str,
+    *,
+    workflow: str = "campaign",
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Populate a standard dependency-wired multi-channel task DAG for a campaign idempotently."""
+    specs = [
+        ("01-brand-intel", "market-research-strategist", "intelligence", [], "intelligence/markets/market-brief.md", "Analyze target market positioning, ICP, and messaging pillars"),
+        ("02-competitor-audit", "competitor-intelligence-analyst", "intelligence", ["01-brand-intel"], "intelligence/competitors/", "Benchmark direct competitors with source provenance"),
+        ("03-keyword-gaps", "keyword-research-specialist", "seo", ["01-brand-intel"], "keywords/keywords-master.csv", "Map 9-category keyword taxonomy & 30/60/90 SEO priorities"),
+        ("04-meta-ads-analysis", "advertising-intelligence-analyst", "intelligence", ["02-competitor-audit"], "meta-ads-library/ad-intelligence-db.json", "Analyze Meta Ads Library creative hooks, formats, and CTAs"),
+        ("05-quora-drafts", "customer-intent-researcher", "community", ["01-brand-intel", "03-keyword-gaps"], "quora-marketing/answer-drafts/", "Draft non-pushy Quora community answers (approval-gated)"),
+        ("06-blog-article", "seo-content-strategist", "seo", ["03-keyword-gaps", "05-quora-drafts"], "blogs/generated/", "Produce humanized editorial blog paired as .md and .txt"),
+        ("07-creative-and-video", "creative-director", "creative", ["02-competitor-audit", "04-meta-ads-analysis"], "image-campaign/", "Prepare static, audio, and Google Flow video campaign assets & edit plan"),
+        ("08-qa-and-final-approval", "quality-assurance-director", "quality", ["06-blog-article", "07-creative-and-video"], "quality-reports/", "Independent QA review and human approval gate before launch"),
+    ]
+    if workflow == "blog":
+        specs = [s for s in specs if s[0] in {"01-brand-intel", "03-keyword-gaps", "05-quora-drafts", "06-blog-article", "08-qa-and-final-approval"}]
+    created = []
+    for tid, agent, phase, deps, exp, obj in specs:
+        t = add_task(
+            campaign_id,
+            tid,
+            agent,
+            obj,
+            exp,
+            dependencies=deps,
+            phase=phase,
+            workspace_root=workspace_root,
+        )
+        created.append(t["task_id"])
+    return {"campaign_id": campaign_id, "workflow": workflow, "tasks_bootstrapped": created}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Campaign task orchestration & reliability CLI.")
     parser.add_argument("--workspace", default=None)
@@ -690,6 +729,10 @@ def main(argv: list[str] | None = None) -> int:
     p_cost = sub.add_parser("cost-report")
     p_cost.add_argument("--campaign-id", required=True)
 
+    p_dag = sub.add_parser("init-dag", help="Bootstrap a standard multi-channel dependency DAG for a campaign")
+    p_dag.add_argument("--campaign-id", required=True)
+    p_dag.add_argument("--workflow", default="campaign")
+
     args = parser.parse_args(argv)
     if args.cmd == "add-task":
         out = add_task(
@@ -728,6 +771,8 @@ def main(argv: list[str] | None = None) -> int:
         out = resume_campaign(args.campaign_id, workspace_root=args.workspace)
     elif args.cmd == "cost-report":
         out = cost_report(args.campaign_id, workspace_root=args.workspace)
+    elif args.cmd == "init-dag":
+        out = bootstrap_campaign_dag(args.campaign_id, workflow=args.workflow, workspace_root=args.workspace)
     print(json.dumps(out, indent=2))
     return 0
 
