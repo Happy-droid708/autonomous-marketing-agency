@@ -432,8 +432,16 @@ def build_dashboard_state(
     ]
 
     sections: list[dict[str, Any]] = []
-    gallery: list[dict[str, Any]] = []
+    gallery_by_hash: dict[str, dict[str, Any]] = {}
     total_files = 0
+
+    def _file_sha256(path_str: str) -> str:
+        h = hashlib.sha256()
+        with open(path_str, "rb") as handle:
+            for chunk in iter(lambda: handle.read(65536), b""):
+                h.update(chunk)
+        return h.hexdigest()
+
     for sid, title, folder_path, roots in sections_spec:
         files = _collect_files(root, roots)
         total_files += len(files)
@@ -447,7 +455,20 @@ def build_dashboard_state(
         if sid != "system":
             for f in files:
                 if f["kind"] in {"image", "video", "audio"}:
-                    gallery.append({"section": title, **f})
+                    try:
+                        chash = _file_sha256(f["local_path"])
+                    except OSError:
+                        chash = f["local_path"]
+                    if chash not in gallery_by_hash:
+                        gallery_by_hash[chash] = {
+                            "section": title,
+                            **f,
+                            "locations": [f["local_path"]],
+                        }
+                    elif f["local_path"] not in gallery_by_hash[chash]["locations"]:
+                        gallery_by_hash[chash]["locations"].append(f["local_path"])
+
+    gallery: list[dict[str, Any]] = list(gallery_by_hash.values())
 
     # Real activity stream from execution.jsonl + workspace.jsonl + brand-memory.json
     exec_log = root / "system" / "logs" / "execution.jsonl"
@@ -1474,11 +1495,12 @@ DASHBOARD_HTML = """<!doctype html>
       ].map(([k, v]) => `<div class="chip"><b>${v || 0}</b> ${esc(k)}</div>`).join(""));
 
       const gal = d.gallery || [];
-      document.getElementById("galleryCount").textContent = gal.length + " local media files";
+      document.getElementById("galleryCount").textContent = gal.length + " unique local media files";
       setPanelIfChanged("galleryGrid", "gallery", gal, () =>
         gal.length
           ? gal.map(g => {
             const idx = regItem({ title: g.name, localPath: g.local_path, viewerUrl: g.viewer_url, kind: g.kind });
+            const locCount = (g.locations || []).length;
             return `
             <div class="media-card">
               <div class="media-thumb js-preview" data-idx="${idx}">
@@ -1487,7 +1509,10 @@ DASHBOARD_HTML = """<!doctype html>
                   : `<div class="sub">${esc(g.kind.toUpperCase())}</div>`}
               </div>
               <div class="media-meta">
-                <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.name)}</div>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                  <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.name)}</div>
+                  ${locCount > 1 ? `<span class="pill PENDING" style="font-size:9.5px;padding:2px 6px" title="${esc((g.locations || []).join('\n'))}">${locCount} copies</span>` : ""}
+                </div>
                 <div class="mono-path" style="font-size:10px;max-height:28px;overflow:hidden">${esc(g.local_path)}</div>
                 <div class="file-actions">
                   <a class="btn" href="${esc(g.viewer_url)}" target="_blank" rel="noopener">Open</a>

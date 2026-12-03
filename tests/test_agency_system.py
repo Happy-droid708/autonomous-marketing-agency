@@ -759,9 +759,18 @@ class ProductionMarketingAgencyTests(unittest.TestCase):
         wm.create_brand("Gemtre", "Natural Gemstones", workspace_root=self.ws)
         wm.create_brand("Kismatio", "Astrology", workspace_root=self.ws)
 
+        # Identical image saved in 2 folders must appear ONCE in deduplicated gallery
+        sample_png = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+        p1 = self.ws / "brands" / "gemtre" / "approved-assets" / "hero.png"
+        p2 = self.ws / "brands" / "gemtre" / "references" / "images" / "hero-copy.png"
+        p1.write_bytes(sample_png)
+        p2.write_bytes(sample_png)
+
         state = dash.build_dashboard_state(workspace_root=self.ws, brand_id="gemtre")
         self.assertIn("health", state)
         self.assertIn("dimensions", state["health"])
+        self.assertEqual(len(state["gallery"]), 1)
+        self.assertEqual(len(state["gallery"][0]["locations"]), 2)
 
         srv = dash.ThreadingHTTPServer(("127.0.0.1", 0), dash.make_handler(self.ws))
         port = srv.server_address[1]
