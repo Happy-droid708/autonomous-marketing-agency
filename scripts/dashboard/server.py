@@ -11,6 +11,7 @@ import mimetypes
 import os
 import shutil
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,11 +19,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
+_BRAND_WRITE_LOCK = threading.Lock()
+
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from agency_core import read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso
+from agency_core import read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic
 
 
 def _load_mod(name: str, rel: str):
@@ -1100,10 +1103,64 @@ DASHBOARD_HTML = """<!doctype html>
       background: #1a1816; color: var(--gold-soft);
       border-color: rgba(198,164,70,0.34); box-shadow: var(--shadow-btn);
     }
-    .upload-zone {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    .sr-only-input {
+      position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none;
+    }
+    .upload-wrap {
+      display: flex; flex-direction: column; gap: 8px;
       padding: 10px 12px; border-radius: 15px; background: var(--clay-well);
-      border: 1px dashed rgba(198,164,70,0.28); box-shadow: var(--shadow-inset); margin-bottom: 10px;
+      border: 1px solid rgba(148,163,184,0.12); box-shadow: var(--shadow-inset); margin-bottom: 10px;
+    }
+    .upload-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between;
+    }
+    .drop-surface {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 12px 14px; border-radius: 13px; background: #080d19;
+      border: 1.5px dashed rgba(198,164,70,0.32); cursor: pointer;
+      transition: border-color .16s ease, background .16s ease, transform .14s ease;
+    }
+    .drop-surface:hover {
+      border-color: rgba(198,164,70,0.62); background: #0b1120;
+    }
+    .drop-surface.drag-over {
+      border-color: var(--gold); background: #101726; transform: scale(0.996);
+    }
+    .drop-icon {
+      width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none;
+      background: #121a2d; color: var(--gold-soft); border: 1px solid rgba(198,164,70,0.28);
+      font-size: 16px; font-weight: 800;
+    }
+    .uq-list {
+      display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto; padding-right: 2px;
+    }
+    .uq-row {
+      display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 9px;
+      padding: 6px 9px; border-radius: 11px; background: var(--clay);
+      border: 1px solid rgba(148,163,184,0.12);
+    }
+    .uq-thumb {
+      width: 32px; height: 32px; border-radius: 8px; overflow: hidden; background: var(--clay-well);
+      display: grid; place-items: center; font-size: 9px; font-weight: 700; color: var(--muted); text-transform: uppercase;
+    }
+    .uq-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .uq-bar { height: 4px; border-radius: 999px; background: #050810; overflow: hidden; margin-top: 4px; }
+    .uq-fill { height: 100%; border-radius: 999px; background: var(--gold); transition: width .12s linear; }
+    .uq-fill.done { background: var(--green); }
+    .uq-fill.err { background: var(--red); }
+    .btn-del {
+      padding: 4px 8px; font-size: 10px; border-radius: 8px; border: 1px solid rgba(201,82,82,0.25);
+      background: #1a1114; color: #e29595; cursor: pointer;
+    }
+    .btn-del:hover { background: #26161a; border-color: rgba(201,82,82,0.5); }
+    .global-drop {
+      position: fixed; inset: 0; z-index: 200; background: rgba(4,7,14,0.88);
+      backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 24px;
+    }
+    .global-drop.active { display: flex; }
+    .global-drop-card {
+      width: min(520px, 100%); padding: 34px 28px; border-radius: 22px; text-align: center;
+      background: var(--clay); border: 2px dashed var(--gold); box-shadow: var(--shadow-clay);
     }
     .toast {
       position: fixed; bottom: 18px; right: 18px; background: var(--clay-hi);
@@ -1152,6 +1209,13 @@ DASHBOARD_HTML = """<!doctype html>
 
     <main class="main-pane" id="mainPane"></main>
   </div>
+  <div class="global-drop" id="globalDropOverlay">
+    <div class="global-drop-card">
+      <div style="font-size:28px;margin-bottom:8px">+</div>
+      <div style="font-size:17px;font-weight:700;color:#e6edf8">Drop files anywhere to upload</div>
+      <div class="sub" id="globalDropHint" style="margin-top:6px">Auto-sorted into My References (images, videos, audio, documents)</div>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
 
   <script>
@@ -1168,12 +1232,169 @@ DASHBOARD_HTML = """<!doctype html>
     let baseFetchTs = Date.now();
     let hasRunningTask = false;
     let previewCache = {};
-    let uploadCategory = "images";
+    let uploadCategory = "auto";
     let sectionSubfolder = "all";
     let closedGroups = new Set();
+    let uploadQueue = [];
+    let uploadSeq = 0;
+    let activeUploads = 0;
+    let batchRefreshTimer = null;
 
     function esc(s) {
       return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+    function resolveUploadBucket(filename, chosenCat) {
+      if (chosenCat && chosenCat !== "auto") return chosenCat;
+      const ext = "." + (String(filename || "").split(".").pop() || "").toLowerCase();
+      if ([".png",".jpg",".jpeg",".webp",".gif",".svg",".bmp"].includes(ext)) return "images";
+      if ([".mp4",".mov",".webm",".mkv",".avi"].includes(ext)) return "videos";
+      if ([".mp3",".wav",".ogg",".m4a",".aac",".flac"].includes(ext)) return "audio";
+      return "documents";
+    }
+    function renderUploadQueueDom() {
+      const box = document.getElementById("uploadQueue");
+      if (!box) return;
+      if (!uploadQueue.length) { box.innerHTML = ""; return; }
+      const doneCount = uploadQueue.filter(q => q.status === "done").length;
+      const headerHtml = `
+        <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted);padding:0 2px">
+          <span>Upload Queue (${uploadQueue.length} file${uploadQueue.length === 1 ? "" : "s"}${doneCount ? (" • " + doneCount + " saved") : ""})</span>
+          ${doneCount ? `<button type="button" class="btn" id="uqClearBtn" style="padding:3px 8px;font-size:10px">Clear Done</button>` : ""}
+        </div>`;
+      box.innerHTML = headerHtml + uploadQueue.slice().reverse().map(q => {
+        const pct = q.status === "done" ? 100 : (q.progress || 0);
+        const cls = q.status === "done" ? "done" : (q.status === "error" ? "err" : "");
+        const stTxt = q.status === "done" ? ("Saved -> " + q.cat) : (q.status === "error" ? (q.err || "Failed") : (q.status === "uploading" ? (pct + "%") : "Queued"));
+        const thumbHtml = q.thumbUrl ? `<img src="${q.thumbUrl}" alt="" />` : esc((q.cat || "doc").slice(0, 3));
+        return `
+          <div class="uq-row">
+            <div class="uq-thumb">${thumbHtml}</div>
+            <div style="min-width:0">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(q.name)}</span>
+                <span class="badge" style="font-size:9px;padding:1px 6px">${esc(q.cat)}</span>
+              </div>
+              <div class="uq-bar"><div class="uq-fill ${cls}" style="width:${pct}%"></div></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="sub" style="font-size:10px;white-space:nowrap">${esc(fmtBytes(q.size))} • ${esc(stTxt)}</span>
+              ${q.status !== "uploading" ? `<button type="button" class="btn" data-uq-dismiss="${q.uid}" style="padding:2px 6px;font-size:10px">×</button>` : ""}
+            </div>
+          </div>`;
+      }).join("");
+    }
+    async function extractDroppedFiles(dt) {
+      const collected = [];
+      async function walkEntry(entry) {
+        if (!entry) return;
+        if (entry.isFile) {
+          await new Promise(res => entry.file(f => { collected.push(f); res(); }, () => res()));
+        } else if (entry.isDirectory) {
+          const reader = entry.createReader();
+          const readBatch = () => new Promise(res => reader.readEntries(entries => res(entries || []), () => res([])));
+          let entries = await readBatch();
+          while (entries.length) {
+            for (const child of entries) await walkEntry(child);
+            entries = await readBatch();
+          }
+        }
+      }
+      if (dt && dt.items && dt.items.length && dt.items[0].webkitGetAsEntry) {
+        const entries = Array.from(dt.items).map(it => it.webkitGetAsEntry()).filter(Boolean);
+        if (entries.length) {
+          for (const ent of entries) await walkEntry(ent);
+          if (collected.length) return collected;
+        }
+      }
+      return Array.from((dt && dt.files) || []);
+    }
+    function enqueueFiles(fileList, overrideCat = null) {
+      const files = Array.from(fileList || []).filter(f => f && f.name);
+      if (!files.length || !currentBrand) return;
+      const chosenCat = overrideCat || uploadCategory || "auto";
+      for (const f of files) {
+        const cat = resolveUploadBucket(f.name, chosenCat);
+        const isImg = String(f.type || "").startsWith("image/");
+        uploadQueue.push({
+          uid: ++uploadSeq,
+          file: f,
+          name: f.name,
+          size: f.size || 0,
+          cat,
+          status: "queued",
+          progress: 0,
+          err: "",
+          thumbUrl: isImg ? URL.createObjectURL(f) : "",
+        });
+      }
+      renderUploadQueueDom();
+      processUploadQueue();
+    }
+    function processUploadQueue() {
+      const MAX_CONCURRENT = 3;
+      while (activeUploads < MAX_CONCURRENT) {
+        const nextItem = uploadQueue.find(q => q.status === "queued");
+        if (!nextItem) break;
+        nextItem.status = "uploading";
+        activeUploads++;
+        renderUploadQueueDom();
+
+        const url = "/api/references/upload?brand_id=" + encodeURIComponent(currentBrand)
+          + "&category=" + encodeURIComponent(nextItem.cat)
+          + "&filename=" + encodeURIComponent(nextItem.name);
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.setRequestHeader("Content-Type", "application/octet-stream");
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            nextItem.progress = Math.min(99, Math.round((ev.loaded * 100) / Math.max(1, ev.total)));
+            renderUploadQueueDom();
+          }
+        };
+        xhr.onload = () => {
+          activeUploads = Math.max(0, activeUploads - 1);
+          try {
+            const resp = JSON.parse(xhr.responseText || "{}");
+            if (xhr.status >= 200 && xhr.status < 300 && resp.saved_path) {
+              nextItem.status = "done";
+              nextItem.progress = 100;
+              activePreviewPath = resp.saved_path;
+              if (sectionSubfolder !== "all" && sectionSubfolder !== nextItem.cat) sectionSubfolder = "all";
+            } else {
+              nextItem.status = "error";
+              nextItem.err = resp.error || ("HTTP " + xhr.status);
+            }
+          } catch {
+            nextItem.status = "error";
+            nextItem.err = "Invalid server response";
+          }
+          renderUploadQueueDom();
+          processUploadQueue();
+          if (activeUploads === 0 && !uploadQueue.some(q => q.status === "queued")) {
+            const okCount = uploadQueue.filter(q => q.status === "done").length;
+            showToast(okCount ? ("Uploaded " + okCount + " file(s) seamlessly") : "Upload completed with errors");
+            clearTimeout(batchRefreshTimer);
+            batchRefreshTimer = setTimeout(() => {
+              uploadQueue = uploadQueue.filter(q => {
+                if (q.status === "done") {
+                  if (q.thumbUrl) URL.revokeObjectURL(q.thumbUrl);
+                  return false;
+                }
+                return true;
+              });
+              refresh(true);
+            }, 900);
+          }
+        };
+        xhr.onerror = () => {
+          activeUploads = Math.max(0, activeUploads - 1);
+          nextItem.status = "error";
+          nextItem.err = "Network error";
+          renderUploadQueueDom();
+          processUploadQueue();
+        };
+        xhr.send(nextItem.file);
+      }
     }
     function fmtTime(sec) {
       sec = Math.max(0, Math.round(Number(sec || 0)));
@@ -1341,6 +1562,7 @@ DASHBOARD_HTML = """<!doctype html>
     }
 
     function renderMain(d, force = false) {
+      if (!force && uploadQueue.some(q => q.status === "queued" || q.status === "uploading")) return;
       const nextHash = JSON.stringify({ selected, sectionSearch, sectionSubfolder, uploadCategory, sig: d.signature, brand: d.brand && d.brand.brand_id });
       if (!force && mainHash === nextHash) return;
       mainHash = nextHash;
@@ -1478,37 +1700,55 @@ DASHBOARD_HTML = """<!doctype html>
           </div>`;
 
         const refCats = [
+          ["auto", "Auto-Sort by File Type", "images / videos / audio / docs"],
           ["images", "Images & Visuals", "user-supplied/images"],
           ["videos", "Videos & Reels", "user-supplied/videos"],
           ["audio", "Audio & Voiceover", "user-supplied/audio"],
           ["competitors", "Competitors Captures", "user-supplied/competitors"],
           ["documents", "Documents & Briefs", "user-supplied/documents"],
         ];
-        const activeCatMeta = refCats.find(c => c[0] === uploadCategory) || refCats[0];
-        const isMyRefs = sec.id === "my-references";
-        const uploadHtml = isMyRefs ? `
-          <div class="upload-zone">
-            <div class="clay-dd" id="refCatDropdown" style="min-width:195px">
-              <button type="button" class="clay-dd-trigger" data-dd-toggle="refCatDropdown">
-                <span class="clay-dd-left">
-                  <span class="clay-dd-dot">${esc(activeCatMeta[0][0].toUpperCase())}</span>
-                  <span style="font-size:12px">${esc(activeCatMeta[1])}</span>
-                </span>
-                ${chevSvg}
-              </button>
-              <div class="clay-dd-menu">
-                ${refCats.map(([cid, clabel, csub]) => `
-                  <button type="button" class="clay-dd-item ${uploadCategory === cid ? "active" : ""}" data-up-cat="${esc(cid)}">
-                    <div>
-                      <div style="font-size:12px;font-weight:600">${esc(clabel)}</div>
-                      <div class="mono-path" style="font-size:10px">${esc(csub)}</div>
-                    </div>
-                    ${uploadCategory === cid ? `<span class="clay-dd-check"></span>` : ""}
-                  </button>`).join("")}
+        const effectiveCat = sec.id === "competitors" && uploadCategory === "auto" ? "competitors" : uploadCategory;
+        const activeCatMeta = refCats.find(c => c[0] === effectiveCat) || refCats[0];
+        const showUpload = sec.id === "my-references" || sec.id === "competitors";
+        const uploadHtml = showUpload ? `
+          <div class="upload-wrap">
+            <div class="upload-toolbar">
+              <div class="clay-dd" id="refCatDropdown" style="min-width:210px">
+                <button type="button" class="clay-dd-trigger" data-dd-toggle="refCatDropdown">
+                  <span class="clay-dd-left">
+                    <span class="clay-dd-dot">${esc(activeCatMeta[0][0].toUpperCase())}</span>
+                    <span style="font-size:12px">${esc(activeCatMeta[1])}</span>
+                  </span>
+                  ${chevSvg}
+                </button>
+                <div class="clay-dd-menu">
+                  ${refCats.map(([cid, clabel, csub]) => `
+                    <button type="button" class="clay-dd-item ${effectiveCat === cid ? "active" : ""}" data-up-cat="${esc(cid)}">
+                      <div>
+                        <div style="font-size:12px;font-weight:600">${esc(clabel)}</div>
+                        <div class="mono-path" style="font-size:10px">${esc(csub)}</div>
+                      </div>
+                      ${effectiveCat === cid ? `<span class="clay-dd-check"></span>` : ""}
+                    </button>`).join("")}
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button type="button" class="btn btn-gold" id="upFilesBtn">+ Add Files</button>
+                <button type="button" class="btn" id="upFolderBtn">Add Folder</button>
               </div>
             </div>
-            <input type="file" id="upFileInput" multiple style="font-size:11px;color:var(--muted);flex:1;min-width:140px" />
-            <button type="button" class="btn btn-gold" id="upSaveBtn">Save to My References</button>
+            <input type="file" id="upFileInput" multiple class="sr-only-input" />
+            <input type="file" id="upFolderInput" webkitdirectory directory multiple class="sr-only-input" />
+            <div class="drop-surface" id="upDropZone" title="Click, drop multiple files/folders, or press Ctrl+V to paste">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
+                <div class="drop-icon">+</div>
+                <div style="min-width:0">
+                  <div style="font-size:12px;font-weight:700;color:#e4ebf7">Drop multiple files or folders here</div>
+                  <div class="sub" style="margin-top:2px">Click to browse, drag batch in, or paste image (Ctrl+V) • ${esc(activeCatMeta[2])}</div>
+                </div>
+              </div>
+            </div>
+            <div class="uq-list" id="uploadQueue"></div>
           </div>` : "";
 
         pane.innerHTML = `
@@ -1530,7 +1770,9 @@ DASHBOARD_HTML = """<!doctype html>
               ${uploadHtml}
               <div class="pane-scroll">
                 ${files.length
-                  ? files.map(f => `
+                  ? files.map(f => {
+                    const isUserSup = String(f.rel_path || "").replace(/\\\\/g, "/").includes("references/user-supplied/");
+                    return `
                     <div class="f-item ${chosenFile && f.local_path === chosenFile.local_path ? "active" : ""}" data-preview-path="${esc(f.local_path)}">
                       <div class="f-thumb">${f.kind === "image" ? `<img src="${esc(f.viewer_url)}" alt="${esc(f.name)}" loading="lazy" />` : esc(f.kind)}</div>
                       <div style="min-width:0;flex:1">
@@ -1538,9 +1780,13 @@ DASHBOARD_HTML = """<!doctype html>
                         <div class="mono-path" style="font-size:10px">${esc(f.local_path)}</div>
                         <div class="sub">${fmtBytes(f.size_bytes)} • ${esc(f.modified_at)}</div>
                       </div>
-                      <button class="btn js-copy" data-path="${esc(f.local_path)}">Copy</button>
-                    </div>`).join("")
-                  : `<div class="well-box sub">No files found in ${esc(sec.local_path)}.</div>`}
+                      <div style="display:flex;gap:5px;align-items:center">
+                        <button class="btn js-copy" data-path="${esc(f.local_path)}">Copy</button>
+                        ${isUserSup ? `<button class="btn-del" data-del-ref="${esc(f.local_path)}" title="Remove uploaded reference">×</button>` : ""}
+                      </div>
+                    </div>`;
+                  }).join("")
+                  : `<div class="well-box sub">No files yet — drag &amp; drop files above to add references right away.</div>`}
               </div>
             </div>
 
@@ -1559,27 +1805,37 @@ DASHBOARD_HTML = """<!doctype html>
 
         window.__CURRENT_FILES = files;
         loadInlinePreview(chosenFile);
-        const upBtn = document.getElementById("upSaveBtn");
-        if (upBtn) {
-          upBtn.onclick = async () => {
-            const inpF = document.getElementById("upFileInput");
-            const cat = uploadCategory || "images";
-            if (!inpF || !inpF.files.length) { showToast("Choose one or more files first."); return; }
-            for (const f of inpF.files) {
-              const b64 = await new Promise((resolve) => {
-                const rd = new FileReader();
-                rd.onload = () => resolve(String(rd.result).split(",")[1] || "");
-                rd.readAsDataURL(f);
-              });
-              const r = await fetch("/api/references/upload", {
-                method: "POST",
-                headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({ brand_id: currentBrand, category: cat, filename: f.name, content_base64: b64 }),
-              }).then(x => x.json());
-              if (r.saved_path) activePreviewPath = r.saved_path;
-            }
-            showToast("Saved " + inpF.files.length + " file(s) into My References");
-            await refresh(true);
+        renderUploadQueueDom();
+        const upZone = document.getElementById("upDropZone");
+        const upInp = document.getElementById("upFileInput");
+        const upFolderInp = document.getElementById("upFolderInput");
+        const upFilesBtn = document.getElementById("upFilesBtn");
+        const upFolderBtn = document.getElementById("upFolderBtn");
+        if (upFilesBtn && upInp) upFilesBtn.onclick = (e) => { e.stopPropagation(); upInp.click(); };
+        if (upFolderBtn && upFolderInp) upFolderBtn.onclick = (e) => { e.stopPropagation(); upFolderInp.click(); };
+        if (upZone && upInp) {
+          upZone.onclick = () => upInp.click();
+          upZone.ondragenter = (e) => { e.preventDefault(); e.stopPropagation(); upZone.classList.add("drag-over"); };
+          upZone.ondragover = (e) => { e.preventDefault(); e.stopPropagation(); upZone.classList.add("drag-over"); };
+          upZone.ondragleave = (e) => { e.preventDefault(); e.stopPropagation(); if (!upZone.contains(e.relatedTarget)) upZone.classList.remove("drag-over"); };
+          upZone.ondrop = async (e) => {
+            e.preventDefault(); e.stopPropagation();
+            upZone.classList.remove("drag-over");
+            document.getElementById("globalDropOverlay")?.classList.remove("active");
+            const dropped = await extractDroppedFiles(e.dataTransfer);
+            enqueueFiles(dropped, effectiveCat);
+          };
+        }
+        if (upInp) {
+          upInp.onchange = () => {
+            if (upInp.files && upInp.files.length) enqueueFiles(upInp.files, effectiveCat);
+            upInp.value = "";
+          };
+        }
+        if (upFolderInp) {
+          upFolderInp.onchange = () => {
+            if (upFolderInp.files && upFolderInp.files.length) enqueueFiles(upFolderInp.files, effectiveCat);
+            upFolderInp.value = "";
           };
         }
         const inp = document.getElementById("secSearchInput");
@@ -1876,8 +2132,45 @@ DASHBOARD_HTML = """<!doctype html>
         }
         return;
       }
+      const uqDis = e.target.closest("[data-uq-dismiss]");
+      if (uqDis) {
+        const uid = Number(uqDis.getAttribute("data-uq-dismiss"));
+        uploadQueue = uploadQueue.filter(q => {
+          if (q.uid === uid && q.thumbUrl) URL.revokeObjectURL(q.thumbUrl);
+          return q.uid !== uid;
+        });
+        renderUploadQueueDom();
+        return;
+      }
+      if (e.target.closest("#uqClearBtn")) {
+        uploadQueue = uploadQueue.filter(q => {
+          if (q.status === "done") { if (q.thumbUrl) URL.revokeObjectURL(q.thumbUrl); return false; }
+          return true;
+        });
+        renderUploadQueueDom();
+        return;
+      }
+      const delRef = e.target.closest("[data-del-ref]");
+      if (delRef && currentBrand) {
+        e.stopPropagation();
+        const delPath = delRef.getAttribute("data-del-ref");
+        fetch("/api/references/delete", {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ brand_id: currentBrand, local_path: delPath }),
+        }).then(r => r.json()).then(res => {
+          if (res.deleted) {
+            if (activePreviewPath === delPath) activePreviewPath = "";
+            showToast("Removed " + (delPath || "").split(/[\\\\/]/).pop());
+            refresh(true);
+          } else {
+            showToast(res.error || "Could not delete file");
+          }
+        }).catch(() => {});
+        return;
+      }
       const fItem = e.target.closest("[data-preview-path]");
-      if (fItem && !e.target.closest(".js-copy")) {
+      if (fItem && !e.target.closest(".js-copy") && !e.target.closest("[data-del-ref]")) {
         const jumpSec = fItem.getAttribute("data-jump-sec");
         const targetPath = fItem.getAttribute("data-preview-path");
         if (jumpSec && lastPayload) {
@@ -1889,6 +2182,67 @@ DASHBOARD_HTML = """<!doctype html>
         }
         const match = (window.__CURRENT_FILES || []).find(x => x.local_path === targetPath);
         if (match) loadInlinePreview(match);
+      }
+    });
+
+    let globalDragDepth = 0;
+    const globalDropEl = document.getElementById("globalDropOverlay");
+    const globalDropHint = document.getElementById("globalDropHint");
+    function hasDragFiles(e) {
+      return e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+    }
+    window.addEventListener("dragenter", (e) => {
+      if (!hasDragFiles(e)) return;
+      e.preventDefault();
+      globalDragDepth++;
+      const tgtCat = (selected.type === "section" && selected.id === "competitors" && uploadCategory === "auto") ? "competitors" : uploadCategory;
+      if (globalDropHint) {
+        globalDropHint.textContent = tgtCat === "auto"
+          ? "Auto-sorted into My References (images, videos, audio, documents)"
+          : ("Saving directly into user-supplied/" + tgtCat);
+      }
+      if (globalDropEl) globalDropEl.classList.add("active");
+    });
+    window.addEventListener("dragover", (e) => {
+      if (!hasDragFiles(e)) return;
+      e.preventDefault();
+    });
+    window.addEventListener("dragleave", (e) => {
+      if (!hasDragFiles(e)) return;
+      globalDragDepth = Math.max(0, globalDragDepth - 1);
+      if (globalDragDepth === 0 && globalDropEl) globalDropEl.classList.remove("active");
+    });
+    window.addEventListener("drop", async (e) => {
+      if (!hasDragFiles(e)) return;
+      e.preventDefault();
+      globalDragDepth = 0;
+      if (globalDropEl) globalDropEl.classList.remove("active");
+      const files = await extractDroppedFiles(e.dataTransfer);
+      if (!files.length) return;
+      const tgtCat = (selected.type === "section" && selected.id === "competitors" && uploadCategory === "auto") ? "competitors" : uploadCategory;
+      if (selected.type !== "section" || (selected.id !== "my-references" && selected.id !== "competitors")) {
+        selected = { type: "section", id: "my-references" };
+        if (lastPayload) { renderSidebar(lastPayload); renderMain(lastPayload, true); }
+      }
+      enqueueFiles(files, tgtCat);
+    });
+    document.addEventListener("paste", (e) => {
+      const items = e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : [];
+      const pastedFiles = [];
+      const ts = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
+      let idx = 0;
+      for (const it of items) {
+        if (it.kind === "file") {
+          const f = it.getAsFile();
+          if (f) {
+            const safeName = (!f.name || f.name === "image.png") ? `pasted-${ts}-${++idx}.png` : f.name;
+            pastedFiles.push(safeName === f.name ? f : new File([f], safeName, { type: f.type || "image/png" }));
+          }
+        }
+      }
+      if (pastedFiles.length) {
+        const tgtCat = (selected.type === "section" && selected.id === "competitors" && uploadCategory === "auto") ? "competitors" : uploadCategory;
+        enqueueFiles(pastedFiles, tgtCat);
       }
     });
 
@@ -1997,39 +2351,100 @@ def make_handler(workspace_root: str | Path | None = None):
 
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
+            qs = parse_qs(parsed.query)
+            ctype = (self.headers.get("Content-Type") or "").lower()
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 length = 0
-            raw_body = self.rfile.read(min(length, 20_000_000)) if length > 0 else b"{}"
-            try:
-                body_json = json.loads(raw_body.decode("utf-8") or "{}")
-            except json.JSONDecodeError:
-                body_json = {}
+            max_bytes = 150_000_000
+            if length > max_bytes:
+                err = json.dumps({"error": "File too large (max 150 MB)"}).encode("utf-8")
+                self.send_response(413)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(err)))
+                self.end_headers()
+                self.wfile.write(err)
+                return
+            raw_body = self.rfile.read(length) if length > 0 else b"{}"
+            is_raw_upload = parsed.path == "/api/references/upload" and (
+                ctype.startswith("application/octet-stream") or "filename" in qs
+            )
+            body_json = {}
+            if not is_raw_upload:
+                try:
+                    body_json = json.loads(raw_body.decode("utf-8") or "{}")
+                except json.JSONDecodeError:
+                    body_json = {}
 
             root = resolve_dashboard_workspace(workspace_root)
             try:
                 if parsed.path == "/api/brand/select":
                     wm = _load_mod("workspace_manager", "asset-manager/workspace_manager.py")
-                    res = wm.select_brand(body_json.get("brand_id", ""), workspace_root=root)
+                    with _BRAND_WRITE_LOCK:
+                        res = wm.select_brand(body_json.get("brand_id", ""), workspace_root=root)
                 elif parsed.path == "/api/brand/mode":
                     wm = _load_mod("workspace_manager", "asset-manager/workspace_manager.py")
-                    res = wm.set_brand_mode(body_json.get("brand_id", ""), body_json.get("mode", "auto"), workspace_root=root)
+                    with _BRAND_WRITE_LOCK:
+                        res = wm.set_brand_mode(body_json.get("brand_id", ""), body_json.get("mode", "auto"), workspace_root=root)
                 elif parsed.path == "/api/references/upload":
                     wm = _load_mod("workspace_manager", "asset-manager/workspace_manager.py")
                     from security.sanitizer import resolve_safe_path
-                    bid = slugify(body_json.get("brand_id", ""))
-                    cat = body_json.get("category", "documents")
-                    if cat not in {"images", "videos", "audio", "competitors", "documents"}:
+                    if is_raw_upload:
+                        bid = slugify(qs.get("brand_id", [""])[0])
+                        cat = qs.get("category", ["auto"])[0]
+                        fname = Path(str(qs.get("filename", ["reference.bin"])[0])).name
+                        raw_bytes = raw_body
+                    else:
+                        bid = slugify(body_json.get("brand_id", ""))
+                        cat = body_json.get("category", "auto")
+                        fname = Path(str(body_json.get("filename", "reference.txt"))).name
+                        raw_bytes = base64.b64decode(body_json.get("content_base64", ""))
+                    if cat not in {"auto", "images", "videos", "audio", "competitors", "documents"}:
                         raise ValueError(f"Unsupported upload category: {cat}")
-                    fname = Path(str(body_json.get("filename", "reference.txt"))).name
-                    raw_bytes = base64.b64decode(body_json.get("content_base64", ""))
+                    ext = Path(fname).suffix.lower()
+                    if cat == "auto":
+                        if ext in IMAGE_EXTS or ext in {".bmp", ".img"}:
+                            cat = "images"
+                        elif ext in VIDEO_EXTS:
+                            cat = "videos"
+                        elif ext in AUDIO_EXTS or ext == ".flac":
+                            cat = "audio"
+                        else:
+                            cat = "documents"
                     bdir = resolve_brand_dir(root, bid)
-                    wm.init_brand_tree(bdir)
-                    dest = resolve_safe_path(bdir / "references" / "user-supplied" / cat, fname)
-                    dest.write_bytes(raw_bytes)
-                    ing = wm.ingest_user_references(bid, [dest], category=cat, workspace_root=root)
-                    res = {"saved_path": str(dest.resolve()), **ing}
+                    with _BRAND_WRITE_LOCK:
+                        wm.init_brand_tree(bdir)
+                        dest = resolve_safe_path(bdir / "references" / "user-supplied" / cat, fname)
+                        dest.write_bytes(raw_bytes)
+                        ing = wm.ingest_user_references(bid, [dest], category=cat, workspace_root=root)
+                    res = {"saved_path": str(dest.resolve()), "category": cat, **ing}
+                elif parsed.path == "/api/references/delete":
+                    from security.sanitizer import resolve_safe_path
+                    bid = slugify(body_json.get("brand_id", ""))
+                    raw_path = str(body_json.get("local_path", "")).strip()
+                    bdir = resolve_brand_dir(root, bid)
+                    sup_root = (bdir / "references" / "user-supplied").resolve()
+                    target = Path(raw_path).expanduser().resolve()
+                    try:
+                        rel_sup = target.relative_to(sup_root)
+                    except ValueError as exc:
+                        raise ValueError("Only files inside references/user-supplied can be removed.") from exc
+                    _ = resolve_safe_path(sup_root, rel_sup.as_posix())
+                    with _BRAND_WRITE_LOCK:
+                        if target.exists() and target.is_file():
+                            target.unlink()
+                        rel_brand = target.relative_to(bdir.resolve()).as_posix()
+                        brand_file = bdir / "brand.json"
+                        brand_data = read_json(brand_file) or {}
+                        refs = brand_data.get("references") or {}
+                        if isinstance(refs, dict):
+                            for k, arr in list(refs.items()):
+                                if isinstance(arr, list):
+                                    refs[k] = [p for p in arr if p != rel_brand]
+                        brand_data["updated_at"] = utc_now_iso()
+                        write_json_atomic(brand_file, brand_data)
+                    res = {"deleted": str(target), "brand_id": bid}
                 elif parsed.path == "/api/references/detect":
                     re_eng = _load_mod("reference_engine", "research-utils/reference_engine.py")
                     res = re_eng.detect_missing_references(

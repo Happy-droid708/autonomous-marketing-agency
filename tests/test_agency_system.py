@@ -868,6 +868,24 @@ class ProductionMarketingAgencyTests(unittest.TestCase):
             self.assertIn("secFilterDd", dash.DASHBOARD_HTML)
             self.assertIn("sb-group-btn", dash.DASHBOARD_HTML)
             self.assertIn("background: var(--bg);", dash.DASHBOARD_HTML)
+            self.assertIn("upDropZone", dash.DASHBOARD_HTML)
+            self.assertIn("globalDropOverlay", dash.DASHBOARD_HTML)
+            self.assertIn("uploadQueue", dash.DASHBOARD_HTML)
+            self.assertIn("enqueueFiles", dash.DASHBOARD_HTML)
+
+            raw_req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/references/upload?brand_id=manual-brand&category=auto&filename=clip-auto.mp4",
+                data=b"MP4RAWDATA1234",
+                headers={"Content-Type": "application/octet-stream"},
+                method="POST",
+            )
+            with opener.open(raw_req, timeout=5) as resp:
+                raw_up = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(raw_up["category"], "videos")
+            self.assertTrue(Path(raw_up["saved_path"]).exists())
+            del_res = _post("/api/references/delete", {"brand_id": "manual-brand", "local_path": raw_up["saved_path"]})
+            self.assertEqual(del_res["brand_id"], "manual-brand")
+            self.assertFalse(Path(raw_up["saved_path"]).exists())
         finally:
             srv.shutdown()
             srv.server_close()
