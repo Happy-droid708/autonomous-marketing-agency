@@ -760,48 +760,45 @@ DASHBOARD_HTML = """<!doctype html>
   <title>Autonomous Marketing Agency — Single-Screen OS</title>
   <style>
     :root {
-      --bg: #050812;
-      --clay: #0e1526;
-      --clay-hi: #131c31;
-      --clay-well: #070c18;
-      --border: rgba(255,255,255,0.045);
-      --text: #eef1f7;
-      --muted: #8b95a9;
-      --gold: #d4af37;
-      --gold-soft: #e2c464;
-      --green: #22c55e;
-      --blue: #38bdf8;
-      --amber: #f59e0b;
-      --red: #ef4444;
+      --bg: #04070e;
+      --clay: #0c1220;
+      --clay-hi: #0f1627;
+      --clay-well: #060913;
+      --border: rgba(148,163,184,0.04);
+      --text: #e6eaf2;
+      --muted: #7f8a9e;
+      --gold: #c6a446;
+      --gold-soft: #d6b865;
+      --green: #38a169;
+      --blue: #469cc7;
+      --amber: #cc8a29;
+      --red: #c95252;
       --shadow-clay:
-        10px 14px 28px rgba(1, 3, 9, 0.78),
-        -4px -4px 14px rgba(32, 46, 84, 0.12),
-        inset 0 1px 0 rgba(255, 255, 255, 0.055),
-        inset -4px -5px 14px rgba(2, 4, 11, 0.72);
+        9px 13px 26px rgba(1, 2, 7, 0.78),
+        -3px -3px 10px rgba(26, 37, 68, 0.08),
+        inset 2px 2px 6px rgba(148, 163, 184, 0.025),
+        inset -4px -5px 13px rgba(1, 2, 7, 0.72);
       --shadow-clay-sm:
-        6px 8px 16px rgba(1, 3, 9, 0.68),
-        -2px -2px 8px rgba(32, 46, 84, 0.1),
-        inset 0 1px 0 rgba(255, 255, 255, 0.05),
-        inset -3px -4px 10px rgba(2, 4, 11, 0.66);
+        5px 7px 14px rgba(1, 2, 7, 0.68),
+        -2px -2px 7px rgba(26, 37, 68, 0.07),
+        inset 1px 1px 4px rgba(148, 163, 184, 0.022),
+        inset -3px -4px 9px rgba(1, 2, 7, 0.66);
       --shadow-inset:
-        inset 4px 4px 10px rgba(2, 4, 10, 0.84),
-        inset -2px -2px 7px rgba(36, 52, 92, 0.13);
+        inset 4px 4px 10px rgba(1, 2, 7, 0.85),
+        inset -2px -2px 6px rgba(30, 42, 76, 0.09);
       --shadow-btn:
-        4px 5px 10px rgba(1, 3, 9, 0.68),
-        inset 0 1px 0 rgba(255, 255, 255, 0.065),
-        inset -2px -3px 6px rgba(2, 4, 10, 0.65);
+        4px 5px 10px rgba(1, 2, 7, 0.65),
+        inset 1px 1px 3px rgba(148, 163, 184, 0.025),
+        inset -2px -3px 6px rgba(1, 2, 7, 0.64);
     }
     * { box-sizing: border-box; }
     *::-webkit-scrollbar { width: 7px; height: 7px; }
     *::-webkit-scrollbar-track { background: var(--clay-well); border-radius: 999px; }
-    *::-webkit-scrollbar-thumb { background: #1c2742; border-radius: 999px; }
+    *::-webkit-scrollbar-thumb { background: #182138; border-radius: 999px; }
     body {
       margin: 0;
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background:
-        radial-gradient(900px circle at 88% -8%, rgba(28, 43, 86, 0.34), transparent 60%),
-        radial-gradient(650px circle at 8% 108%, rgba(18, 28, 58, 0.28), transparent 55%),
-        var(--bg);
+      background: var(--bg);
       color: var(--text);
       height: 100vh;
       overflow: hidden;
@@ -815,17 +812,17 @@ DASHBOARD_HTML = """<!doctype html>
       padding: 14px;
     }
     .sidebar {
-      width: 305px;
+      width: 308px;
       flex-shrink: 0;
       height: 100%;
-      background: linear-gradient(155deg, var(--clay-hi), var(--clay));
+      background: var(--clay);
       border: 1px solid var(--border);
       border-radius: 24px;
       box-shadow: var(--shadow-clay);
       display: flex;
       flex-direction: column;
       padding: 14px;
-      gap: 12px;
+      gap: 11px;
       position: relative;
       z-index: 30;
     }
@@ -860,64 +857,63 @@ DASHBOARD_HTML = """<!doctype html>
       font-size: 11px; color: #9fb0cc; word-break: break-all;
     }
     .btn {
-      background: linear-gradient(145deg, #162038, #0f172a);
+      background: var(--clay-hi);
       color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-btn);
       padding: 6px 10px; border-radius: 11px; font-size: 11px; font-weight: 500;
       cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
       transition: transform .15s ease, border-color .15s ease;
     }
-    .btn:hover { transform: translateY(-1px); border-color: rgba(212,175,55,0.36); }
+    .btn:hover { transform: translateY(-1px); border-color: rgba(198,164,70,0.34); }
     .btn:active { transform: translateY(1px) scale(0.98); box-shadow: var(--shadow-inset); }
     .btn-gold {
-      background: linear-gradient(145deg, #272112, #161826);
-      border-color: rgba(212,175,55,0.35); color: var(--gold-soft);
+      background: #1a1816;
+      border-color: rgba(198,164,70,0.34); color: var(--gold-soft);
     }
     input[type="search"] {
-      background: var(--clay-well); color: var(--text); border: 1px solid rgba(255,255,255,0.05);
+      background: var(--clay-well); color: var(--text); border: 1px solid rgba(148,163,184,0.045);
       box-shadow: var(--shadow-inset); padding: 7px 12px; border-radius: 12px; font-size: 12px;
-      outline: none; min-width: 190px;
+      outline: none; min-width: 175px;
     }
-    input[type="search"]:focus { border-color: rgba(212,175,55,0.45); }
+    input[type="search"]:focus { border-color: rgba(198,164,70,0.42); }
 
-    /* Custom Dark Matte Clay Brand Dropdown */
+    /* Custom Ultra-Matte Clay Dropdown (Brand, Reference Category, Subfolder Filter) */
     .clay-dd { position: relative; }
     .clay-dd-trigger {
       width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 9px;
-      padding: 9px 12px; border-radius: 15px; cursor: pointer;
-      background: linear-gradient(145deg, #141e36, #0d1425);
-      color: var(--text); border: 1px solid rgba(255,255,255,0.055);
-      box-shadow: var(--shadow-clay-sm); font-size: 13px; font-weight: 600;
+      padding: 8px 12px; border-radius: 14px; cursor: pointer;
+      background: var(--clay-hi);
+      color: var(--text); border: 1px solid var(--border);
+      box-shadow: var(--shadow-clay-sm); font-size: 12.5px; font-weight: 600;
       transition: border-color .16s ease;
     }
-    .clay-dd-trigger:hover { border-color: rgba(212,175,55,0.35); }
-    .clay-dd.open .clay-dd-trigger { border-color: rgba(212,175,55,0.45); box-shadow: var(--shadow-inset); }
-    .clay-dd-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .clay-dd-trigger:hover { border-color: rgba(198,164,70,0.34); }
+    .clay-dd.open .clay-dd-trigger { border-color: rgba(198,164,70,0.42); box-shadow: var(--shadow-inset); }
+    .clay-dd-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .clay-dd-dot {
-      width: 26px; height: 26px; border-radius: 9px; flex-shrink: 0;
-      background: linear-gradient(145deg, #272112, #161826);
-      border: 1px solid rgba(212,175,55,0.34); color: var(--gold-soft);
-      font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+      width: 24px; height: 24px; border-radius: 8px; flex-shrink: 0;
+      background: #1a1816; border: 1px solid rgba(198,164,70,0.3); color: var(--gold-soft);
+      font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center;
     }
-    .dd-chevron { width: 16px; height: 16px; color: var(--muted); transition: transform .22s ease; flex-shrink: 0; }
+    .dd-chevron { width: 15px; height: 15px; color: var(--muted); transition: transform .2s ease; flex-shrink: 0; }
     .clay-dd.open .dd-chevron { transform: rotate(180deg); color: var(--gold-soft); }
     .clay-dd-menu {
-      position: absolute; left: 0; right: 0; top: calc(100% + 8px);
-      background: linear-gradient(145deg, #131d34, #0b1120);
-      border: 1px solid rgba(255,255,255,0.065); border-radius: 17px;
-      box-shadow: 0 22px 44px rgba(1,3,9,0.9), inset 0 1px 0 rgba(255,255,255,0.07);
-      padding: 7px; z-index: 60;
-      opacity: 0; transform: translateY(-6px) scale(0.98); pointer-events: none;
-      transition: opacity .16s ease, transform .18s ease;
+      position: absolute; left: 0; right: 0; top: calc(100% + 7px); min-width: 215px;
+      background: var(--clay-hi);
+      border: 1px solid rgba(148,163,184,0.06); border-radius: 16px;
+      box-shadow: 0 18px 36px rgba(1,2,7,0.88), inset 1px 1px 4px rgba(148,163,184,0.025);
+      padding: 6px; z-index: 70; max-height: 260px; overflow-y: auto;
+      opacity: 0; transform: translateY(-5px) scale(0.98); pointer-events: none;
+      transition: opacity .15s ease, transform .17s ease;
     }
     .clay-dd.open .clay-dd-menu { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
     .clay-dd-item {
       width: 100%; text-align: left; border: 1px solid transparent; background: transparent;
-      color: var(--text); padding: 8px 10px; border-radius: 12px; cursor: pointer;
+      color: var(--text); padding: 8px 10px; border-radius: 11px; cursor: pointer;
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
     }
-    .clay-dd-item:hover { background: rgba(255,255,255,0.035); }
-    .clay-dd-item.active { background: var(--clay-well); border-color: rgba(212,175,55,0.3); box-shadow: var(--shadow-inset); }
-    .clay-dd-check { width: 8px; height: 8px; border-radius: 999px; background: var(--gold-soft); }
+    .clay-dd-item:hover { background: rgba(148,163,184,0.04); }
+    .clay-dd-item.active { background: var(--clay-well); border-color: rgba(198,164,70,0.28); box-shadow: var(--shadow-inset); }
+    .clay-dd-check { width: 7px; height: 7px; border-radius: 999px; background: var(--gold-soft); flex-shrink: 0; }
 
     .sb-stats {
       background: var(--clay-well); border-radius: 16px; padding: 10px 12px;
@@ -941,40 +937,45 @@ DASHBOARD_HTML = """<!doctype html>
       flex: 1; min-height: 0; overflow-y: auto; padding-right: 3px;
       display: flex; flex-direction: column; gap: 10px;
     }
-    .sb-group-title {
+    .sb-group-btn {
+      width: 100%; background: transparent; border: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between;
       font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
-      color: var(--muted); padding: 0 4px 4px;
+      color: var(--muted); padding: 3px 4px 5px;
     }
+    .sb-group-btn:hover { color: var(--text); }
+    .sb-group-btn svg { width: 13px; height: 13px; transition: transform .2s ease; }
+    .sb-group-btn.collapsed svg { transform: rotate(-90deg); }
     .nav-item {
-      width: 100%; text-align: left; border: 1px solid rgba(255,255,255,0.035);
-      background: linear-gradient(145deg, #121a2f, #0b1120);
+      width: 100%; text-align: left; border: 1px solid var(--border);
+      background: var(--clay-hi);
       box-shadow: var(--shadow-clay-sm); color: var(--text);
       padding: 9px 11px; border-radius: 13px; cursor: pointer; margin-bottom: 6px;
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       transition: transform .14s ease, border-color .14s ease;
     }
-    .nav-item:hover { transform: translateX(2px); border-color: rgba(212,175,55,0.28); }
+    .nav-item:hover { transform: translateX(2px); border-color: rgba(198,164,70,0.28); }
     .nav-item.active {
       background: var(--clay-well); box-shadow: var(--shadow-inset);
-      border-color: rgba(212,175,55,0.45);
+      border-color: rgba(198,164,70,0.42);
     }
     .nav-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
     .nav-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nav-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .st-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: #475569; }
-    .st-dot.COMPLETED, .st-dot.done { background: var(--green); box-shadow: 0 0 6px rgba(34,197,94,0.45); }
+    .st-dot.COMPLETED, .st-dot.done { background: var(--green); }
     .st-dot.RUNNING, .st-dot.running { border: 2px solid var(--blue); border-top-color: transparent; background: transparent; animation: spin .9s linear infinite; }
     .st-dot.WAITING_FOR_APPROVAL, .st-dot.waiting { background: var(--amber); animation: pulse 1.8s infinite; }
     .st-dot.FAILED, .st-dot.error { background: var(--red); }
     .st-dot.folder { background: var(--gold); opacity: 0.85; }
     .cnt-pill {
       font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
-      background: rgba(255,255,255,0.05); color: #cbd5e1; flex-shrink: 0;
+      background: rgba(148,163,184,0.07); color: #b7c3d8; flex-shrink: 0;
     }
 
     /* Right Single-Screen Workspace */
     .clay-card {
-      background: linear-gradient(145deg, var(--clay-hi), var(--clay));
+      background: var(--clay);
       border: 1px solid var(--border); border-radius: 22px;
       box-shadow: var(--shadow-clay); padding: 15px 18px;
       animation: fadeUp .22s ease;
@@ -984,13 +985,13 @@ DASHBOARD_HTML = """<!doctype html>
     }
     .pill {
       font-size: 10.5px; padding: 4px 10px; border-radius: 999px; font-weight: 700; white-space: nowrap;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 3px 8px rgba(0,0,0,0.45);
+      box-shadow: var(--shadow-btn);
     }
-    .pill.COMPLETED { background: rgba(22, 101, 52, 0.36); color: #4ade80; border: 1px solid rgba(34,197,94,0.28); }
-    .pill.RUNNING { background: rgba(12, 74, 110, 0.42); color: #38bdf8; border: 1px solid rgba(56,189,248,0.32); }
-    .pill.WAITING_FOR_APPROVAL { background: rgba(120, 53, 15, 0.42); color: #fbbf24; border: 1px solid rgba(245,158,11,0.32); }
-    .pill.FAILED { background: rgba(127, 29, 29, 0.42); color: #f87171; border: 1px solid rgba(239,68,68,0.34); }
-    .pill.PENDING, .pill.REQUIRES_REVIEW { background: #141d33; color: #b7c3d8; border: 1px solid rgba(255,255,255,0.06); }
+    .pill.COMPLETED { background: #10251c; color: #5ec98c; border: 1px solid rgba(56,161,105,0.28); }
+    .pill.RUNNING { background: #0d2130; color: #63bbe3; border: 1px solid rgba(70,156,199,0.3); }
+    .pill.WAITING_FOR_APPROVAL { background: #261c0f; color: #e2aa54; border: 1px solid rgba(204,138,41,0.3); }
+    .pill.FAILED { background: #281316; color: #e07676; border: 1px solid rgba(201,82,82,0.32); }
+    .pill.PENDING, .pill.REQUIRES_REVIEW { background: #111828; color: #aeb9ce; border: 1px solid rgba(148,163,184,0.06); }
 
     .split-pane {
       flex: 1; min-height: 0;
@@ -998,7 +999,7 @@ DASHBOARD_HTML = """<!doctype html>
     }
     @media (max-width: 960px) { .split-pane { grid-template-columns: 1fr; } }
     .pane-col {
-      background: linear-gradient(145deg, var(--clay-hi), var(--clay));
+      background: var(--clay);
       border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow-clay);
       padding: 15px 16px; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
     }
@@ -1054,7 +1055,7 @@ DASHBOARD_HTML = """<!doctype html>
     .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
     @media (max-width: 780px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
     .kpi {
-      background: linear-gradient(145deg, var(--clay-hi), var(--clay));
+      background: var(--clay);
       border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-clay-sm); padding: 12px 14px;
     }
     .kpi-val { font-size: 22px; font-weight: 800; margin-top: 3px; }
@@ -1062,7 +1063,7 @@ DASHBOARD_HTML = """<!doctype html>
     @media (max-width: 780px) { .stages { grid-template-columns: repeat(2, 1fr); } }
     .stage {
       padding: 9px 11px; border-radius: 14px; background: var(--clay-well); box-shadow: var(--shadow-inset);
-      border: 1px solid rgba(255,255,255,0.04); display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600;
     }
     .health-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
     @media (max-width: 780px) { .health-grid { grid-template-columns: repeat(2, 1fr); } }
@@ -1070,15 +1071,15 @@ DASHBOARD_HTML = """<!doctype html>
       padding: 9px 11px; border-radius: 13px; background: var(--clay-well); box-shadow: var(--shadow-inset);
     }
     .dim-top { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 5px; }
-    .dim-bar { height: 6px; border-radius: 999px; background: #04070f; overflow: hidden; }
+    .dim-bar { height: 6px; border-radius: 999px; background: #03050b; overflow: hidden; }
     .dim-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--gold), var(--green)); }
     .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 11px; }
     .media-card {
-      background: var(--clay-well); border: 1px solid rgba(255,255,255,0.04); border-radius: 15px;
+      background: var(--clay-well); border: 1px solid var(--border); border-radius: 15px;
       box-shadow: var(--shadow-inset); padding: 7px; cursor: pointer;
     }
-    .media-card:hover { border-color: rgba(212,175,55,0.4); }
-    .media-thumb { height: 96px; border-radius: 10px; overflow: hidden; background: #04070f; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; }
+    .media-card:hover { border-color: rgba(198,164,70,0.38); }
+    .media-thumb { height: 96px; border-radius: 10px; overflow: hidden; background: #03050b; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; }
     .media-thumb img { width: 100%; height: 100%; object-fit: cover; }
 
     .prob { padding: 9px 12px; border-radius: 13px; margin-bottom: 7px; font-size: 12px; background: var(--clay-well); border-left: 3px solid var(--amber); box-shadow: var(--shadow-inset); }
@@ -1087,7 +1088,7 @@ DASHBOARD_HTML = """<!doctype html>
     .mode-switch {
       display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px;
       border-radius: 15px; background: var(--clay-well); box-shadow: var(--shadow-inset);
-      border: 1px solid rgba(255,255,255,0.035);
+      border: 1px solid var(--border);
     }
     .mode-btn {
       border: 1px solid transparent; background: transparent; color: var(--muted);
@@ -1096,22 +1097,18 @@ DASHBOARD_HTML = """<!doctype html>
     }
     .mode-btn:hover { color: var(--text); }
     .mode-btn.active {
-      background: linear-gradient(145deg, #272112, #161826); color: var(--gold-soft);
-      border-color: rgba(212,175,55,0.38); box-shadow: var(--shadow-btn);
+      background: #1a1816; color: var(--gold-soft);
+      border-color: rgba(198,164,70,0.34); box-shadow: var(--shadow-btn);
     }
     .upload-zone {
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
       padding: 10px 12px; border-radius: 15px; background: var(--clay-well);
-      border: 1px dashed rgba(212,175,55,0.34); box-shadow: var(--shadow-inset); margin-bottom: 10px;
-    }
-    .upload-zone select {
-      background: #10182b; color: var(--text); border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 10px; padding: 6px 9px; font-size: 11.5px;
+      border: 1px dashed rgba(198,164,70,0.28); box-shadow: var(--shadow-inset); margin-bottom: 10px;
     }
     .toast {
-      position: fixed; bottom: 18px; right: 18px; background: linear-gradient(145deg, #16223f, #0d152a);
-      border: 1px solid rgba(56,189,248,0.35); box-shadow: var(--shadow-clay-sm);
-      color: #e0f2fe; padding: 9px 14px; border-radius: 13px; font-size: 12px;
+      position: fixed; bottom: 18px; right: 18px; background: var(--clay-hi);
+      border: 1px solid rgba(70,156,199,0.3); box-shadow: var(--shadow-clay-sm);
+      color: #dbe8f5; padding: 9px 14px; border-radius: 13px; font-size: 12px;
       opacity: 0; pointer-events: none; transition: opacity .2s ease; z-index: 90;
     }
     .toast.show { opacity: 1; }
@@ -1171,6 +1168,9 @@ DASHBOARD_HTML = """<!doctype html>
     let baseFetchTs = Date.now();
     let hasRunningTask = false;
     let previewCache = {};
+    let uploadCategory = "images";
+    let sectionSubfolder = "all";
+    let closedGroups = new Set();
 
     function esc(s) {
       return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -1263,6 +1263,7 @@ DASHBOARD_HTML = """<!doctype html>
       const secs = d.sections || [];
       const nextHash = JSON.stringify({
         selected,
+        closedGroups: Array.from(closedGroups).sort(),
         tasks: tasks.map(t => [t.task_id, t.status, t.elapsed_seconds]),
         secs: secs.map(s => [s.id, s.count]),
       });
@@ -1271,7 +1272,7 @@ DASHBOARD_HTML = """<!doctype html>
 
       const isOv = selected.type === "overview";
       const h = d.health || {};
-      const taskItems = tasks.map(t => {
+      const mkTask = t => {
         const isAct = selected.type === "task" && selected.id === t.task_id;
         return `
           <button type="button" class="nav-item ${isAct ? "active" : ""}" data-sel-type="task" data-sel-id="${esc(t.task_id)}">
@@ -1284,9 +1285,8 @@ DASHBOARD_HTML = """<!doctype html>
             </div>
             <span class="cnt-pill">${(t.related_files || []).length}</span>
           </button>`;
-      }).join("");
-
-      const secItems = secs.map(s => {
+      };
+      const mkSec = s => {
         const isAct = selected.type === "section" && selected.id === s.id;
         const shortName = s.title.split("(")[0].trim();
         return `
@@ -1300,11 +1300,15 @@ DASHBOARD_HTML = """<!doctype html>
             </div>
             <span class="cnt-pill">${s.count || 0}</span>
           </button>`;
-      }).join("");
+      };
+
+      const refSecIds = new Set(["my-references", "intel"]);
+      const refSecs = secs.filter(s => refSecIds.has(s.id));
+      const chanSecs = secs.filter(s => !refSecIds.has(s.id));
+      const chevSvg = `<svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>`;
 
       document.getElementById("sbNav").innerHTML = `
         <div>
-          <div class="sb-group-title">Workspace</div>
           <button type="button" class="nav-item ${isOv ? "active" : ""}" data-sel-type="overview" data-sel-id="overview">
             <div class="nav-left">
               <span class="st-dot done"></span>
@@ -1317,17 +1321,27 @@ DASHBOARD_HTML = """<!doctype html>
           </button>
         </div>
         <div>
-          <div class="sb-group-title">Campaign Tasks (${tasks.length})</div>
-          ${taskItems || `<div class="sub" style="padding:4px">No campaign tasks yet.</div>`}
+          <button type="button" class="sb-group-btn ${closedGroups.has("refs") ? "collapsed" : ""}" data-sb-group="refs">
+            <span>References (${refSecs.reduce((a, b) => a + (b.count || 0), 0)})</span>${chevSvg}
+          </button>
+          ${closedGroups.has("refs") ? "" : refSecs.map(mkSec).join("")}
         </div>
         <div>
-          <div class="sb-group-title">Dedicated Sections (${secs.length})</div>
-          ${secItems}
+          <button type="button" class="sb-group-btn ${closedGroups.has("tasks") ? "collapsed" : ""}" data-sb-group="tasks">
+            <span>Campaign Tasks (${tasks.length})</span>${chevSvg}
+          </button>
+          ${closedGroups.has("tasks") ? "" : (tasks.map(mkTask).join("") || `<div class="sub" style="padding:4px">No campaign tasks yet.</div>`)}
+        </div>
+        <div>
+          <button type="button" class="sb-group-btn ${closedGroups.has("chans") ? "collapsed" : ""}" data-sb-group="chans">
+            <span>Dedicated Sections (${chanSecs.length})</span>${chevSvg}
+          </button>
+          ${closedGroups.has("chans") ? "" : chanSecs.map(mkSec).join("")}
         </div>`;
     }
 
     function renderMain(d, force = false) {
-      const nextHash = JSON.stringify({ selected, sectionSearch, sig: d.signature, brand: d.brand && d.brand.brand_id });
+      const nextHash = JSON.stringify({ selected, sectionSearch, sectionSubfolder, uploadCategory, sig: d.signature, brand: d.brand && d.brand.brand_id });
       if (!force && mainHash === nextHash) return;
       mainHash = nextHash;
 
@@ -1428,33 +1442,83 @@ DASHBOARD_HTML = """<!doctype html>
 
       if (selected.type === "section") {
         const sec = (d.sections || []).find(s => s.id === selected.id) || (d.sections || [])[0];
+        const rawFiles = sec.files || [];
+        const subfolders = Array.from(new Set(rawFiles.map(f => {
+          const norm = (f.rel_path || "").replace(/\\\\/g, "/");
+          const parts = norm.split("/");
+          return parts.length > 2 ? parts.slice(2, -1).join("/") || "root" : "root";
+        }))).sort();
+        if (sectionSubfolder !== "all" && !subfolders.includes(sectionSubfolder)) sectionSubfolder = "all";
+
         const q = sectionSearch.trim().toLowerCase();
-        const files = q
-          ? (sec.files || []).filter(f => (f.local_path + " " + f.name).toLowerCase().includes(q))
-          : (sec.files || []);
+        const files = rawFiles.filter(f => {
+          const norm = (f.rel_path || "").replace(/\\\\/g, "/");
+          const parts = norm.split("/");
+          const sf = parts.length > 2 ? parts.slice(2, -1).join("/") || "root" : "root";
+          if (sectionSubfolder !== "all" && sf !== sectionSubfolder) return false;
+          return !q || (f.local_path + " " + f.name).toLowerCase().includes(q);
+        });
         const chosenFile = files.find(f => f.local_path === activePreviewPath) || files[0] || null;
 
+        const chevSvg = `<svg class="dd-chevron" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>`;
+        const sfOptions = ["all", ...subfolders];
+        const filterDdHtml = `
+          <div class="clay-dd" id="secFilterDd" style="min-width:175px">
+            <button type="button" class="clay-dd-trigger" data-dd-toggle="secFilterDd">
+              <span class="clay-dd-left"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sectionSubfolder === "all" ? "All Subfolders" : sectionSubfolder)}</span></span>
+              ${chevSvg}
+            </button>
+            <div class="clay-dd-menu">
+              ${sfOptions.map(sf => `
+                <button type="button" class="clay-dd-item ${sectionSubfolder === sf ? "active" : ""}" data-sf-val="${esc(sf)}">
+                  <span style="font-size:12px">${esc(sf === "all" ? "All Subfolders" : sf)}</span>
+                  ${sectionSubfolder === sf ? `<span class="clay-dd-check"></span>` : ""}
+                </button>`).join("")}
+            </div>
+          </div>`;
+
+        const refCats = [
+          ["images", "Images & Visuals", "user-supplied/images"],
+          ["videos", "Videos & Reels", "user-supplied/videos"],
+          ["audio", "Audio & Voiceover", "user-supplied/audio"],
+          ["competitors", "Competitors Captures", "user-supplied/competitors"],
+          ["documents", "Documents & Briefs", "user-supplied/documents"],
+        ];
+        const activeCatMeta = refCats.find(c => c[0] === uploadCategory) || refCats[0];
         const isMyRefs = sec.id === "my-references";
         const uploadHtml = isMyRefs ? `
           <div class="upload-zone">
-            <select id="upCat" aria-label="Reference category">
-              <option value="images">images</option>
-              <option value="videos">videos</option>
-              <option value="audio">audio</option>
-              <option value="competitors">competitors</option>
-              <option value="documents">documents</option>
-            </select>
+            <div class="clay-dd" id="refCatDropdown" style="min-width:195px">
+              <button type="button" class="clay-dd-trigger" data-dd-toggle="refCatDropdown">
+                <span class="clay-dd-left">
+                  <span class="clay-dd-dot">${esc(activeCatMeta[0][0].toUpperCase())}</span>
+                  <span style="font-size:12px">${esc(activeCatMeta[1])}</span>
+                </span>
+                ${chevSvg}
+              </button>
+              <div class="clay-dd-menu">
+                ${refCats.map(([cid, clabel, csub]) => `
+                  <button type="button" class="clay-dd-item ${uploadCategory === cid ? "active" : ""}" data-up-cat="${esc(cid)}">
+                    <div>
+                      <div style="font-size:12px;font-weight:600">${esc(clabel)}</div>
+                      <div class="mono-path" style="font-size:10px">${esc(csub)}</div>
+                    </div>
+                    ${uploadCategory === cid ? `<span class="clay-dd-check"></span>` : ""}
+                  </button>`).join("")}
+              </div>
+            </div>
             <input type="file" id="upFileInput" multiple style="font-size:11px;color:var(--muted);flex:1;min-width:140px" />
             <button type="button" class="btn btn-gold" id="upSaveBtn">Save to My References</button>
           </div>` : "";
 
         pane.innerHTML = `
-          <div class="clay-card head-card">
+          <div class="clay-card head-card" style="position:relative;z-index:25">
             <div style="min-width:0;flex:1">
               <h1 style="margin:0;font-size:18px">${esc(sec.title)}</h1>
               <div class="mono-path" style="margin-top:4px">${esc(sec.local_path)}</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              ${filterDdHtml}
               <input id="secSearchInput" type="search" placeholder="Filter local files..." value="${esc(sectionSearch)}" />
               <button class="btn js-copy" data-path="${esc(sec.local_path)}">Copy Folder Path</button>
             </div>
@@ -1499,7 +1563,7 @@ DASHBOARD_HTML = """<!doctype html>
         if (upBtn) {
           upBtn.onclick = async () => {
             const inpF = document.getElementById("upFileInput");
-            const cat = document.getElementById("upCat").value;
+            const cat = uploadCategory || "images";
             if (!inpF || !inpF.files.length) { showToast("Choose one or more files first."); return; }
             for (const f of inpF.files) {
               const b64 = await new Promise((resolve) => {
@@ -1745,9 +1809,38 @@ DASHBOARD_HTML = """<!doctype html>
     });
 
     document.addEventListener("click", (e) => {
-      if (!e.target.closest("#brandDropdown")) {
-        brandDd.classList.remove("open");
+      const ddToggle = e.target.closest("[data-dd-toggle]");
+      if (ddToggle) {
+        e.stopPropagation();
+        const id = ddToggle.getAttribute("data-dd-toggle");
+        const box = document.getElementById(id);
+        document.querySelectorAll(".clay-dd.open").forEach(el => { if (el.id !== id) el.classList.remove("open"); });
+        if (box) box.classList.toggle("open");
+        return;
+      }
+      if (!e.target.closest(".clay-dd")) {
+        document.querySelectorAll(".clay-dd.open").forEach(el => el.classList.remove("open"));
         brandTrigger.setAttribute("aria-expanded", "false");
+      }
+      const catItem = e.target.closest("[data-up-cat]");
+      if (catItem) {
+        uploadCategory = catItem.getAttribute("data-up-cat") || "images";
+        if (lastPayload) renderMain(lastPayload, true);
+        return;
+      }
+      const sfItem = e.target.closest("[data-sf-val]");
+      if (sfItem) {
+        sectionSubfolder = sfItem.getAttribute("data-sf-val") || "all";
+        if (lastPayload) renderMain(lastPayload, true);
+        return;
+      }
+      const grpBtn = e.target.closest("[data-sb-group]");
+      if (grpBtn) {
+        const g = grpBtn.getAttribute("data-sb-group");
+        if (closedGroups.has(g)) closedGroups.delete(g);
+        else closedGroups.add(g);
+        if (lastPayload) renderSidebar(lastPayload);
+        return;
       }
       const cp = e.target.closest(".js-copy");
       if (cp) {
@@ -1776,6 +1869,7 @@ DASHBOARD_HTML = """<!doctype html>
       if (navBtn) {
         selected = { type: navBtn.getAttribute("data-sel-type"), id: navBtn.getAttribute("data-sel-id") };
         activePreviewPath = "";
+        sectionSubfolder = "all";
         if (lastPayload) {
           renderSidebar(lastPayload);
           renderMain(lastPayload, true);

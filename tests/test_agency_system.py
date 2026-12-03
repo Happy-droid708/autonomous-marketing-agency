@@ -864,6 +864,10 @@ class ProductionMarketingAgencyTests(unittest.TestCase):
             ready = re_eng.detect_missing_references("manual-brand", "campaign", workspace_root=self.ws)
             self.assertEqual(ready["user_reference_status"], "READY_WITH_USER_REFS")
             self.assertGreaterEqual(ready["user_supplied_count"], 1)
+            self.assertIn("refCatDropdown", dash.DASHBOARD_HTML)
+            self.assertIn("secFilterDd", dash.DASHBOARD_HTML)
+            self.assertIn("sb-group-btn", dash.DASHBOARD_HTML)
+            self.assertIn("background: var(--bg);", dash.DASHBOARD_HTML)
         finally:
             srv.shutdown()
             srv.server_close()
