@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/brand.schema.json",
+  "title": "BrandProfile",
+  "type": "object",
+  "required": ["brand_id", "brand_name", "industry", "created_at", "updated_at", "isolation_scope"],
+  "additionalProperties": true,
+  "properties": {
+    "brand_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "brand_name": { "type": "string", "minLength": 1 },
+    "industry": { "type": "string", "minLength": 1 },
+    "sub_niche": { "type": "string" },
+    "website_url": { "type": "string" },
+    "isolation_scope": {
+      "type": "string",
+      "description": "Unique namespace preventing cross-brand data mixing."
+    },
+    "identity": {
+      "type": "object",
+      "properties": {
+        "mission": { "type": "string" },
+        "value_proposition": { "type": "string" },
+        "differentiators": { "type": "array", "items": { "type": "string" } },
+        "tone_of_voice": { "type": "array", "items": { "type": "string" } },
+        "target_regions": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "colours": {
+      "type": "object",
+      "properties": {
+        "primary": { "type": "array", "items": { "type": "string" } },
+        "secondary": { "type": "array", "items": { "type": "string" } },
+        "accent": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "typography": {
+      "type": "object",
+      "properties": {
+        "headings": { "type": "string" },
+        "body": { "type": "string" }
+      }
+    },
+    "logos": { "type": "array", "items": { "type": "string" } },
+    "products": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "category"],
+        "properties": {
+          "product_id": { "type": "string" },
+          "name": { "type": "string" },
+          "category": { "type": "string" },
+          "description": { "type": "string" },
+          "certifications": { "type": "array", "items": { "type": "string" } },
+          "image_paths": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "guidelines": { "type": "array", "items": { "type": "string" } },
+    "approved_assets": { "type": "array", "items": { "type": "string" } },
+    "references": {
+      "type": "object",
+      "properties": {
+        "images": { "type": "array", "items": { "type": "string" } },
+        "videos": { "type": "array", "items": { "type": "string" } },
+        "audio": { "type": "array", "items": { "type": "string" } },
+        "competitors": { "type": "array", "items": { "type": "string" } },
+        "blogs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "research_dates": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" }
+  }
+}

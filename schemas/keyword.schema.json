@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/keyword.schema.json",
+  "title": "KeywordRecord",
+  "type": "object",
+  "required": ["brand_id", "keyword", "category", "intent", "cluster", "target_page_type", "evidence_type", "source_url", "accessed_at"],
+  "additionalProperties": true,
+  "properties": {
+    "brand_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "keyword": { "type": "string", "minLength": 1 },
+    "category": {
+      "type": "string",
+      "enum": ["primary", "secondary", "long_tail", "commercial", "transactional", "informational", "local_seo", "competitor", "question_based"]
+    },
+    "intent": {
+      "type": "string",
+      "enum": ["transactional", "commercial_investigation", "informational", "navigational", "local"]
+    },
+    "cluster": { "type": "string", "minLength": 1 },
+    "target_page_type": {
+      "type": "string",
+      "enum": ["homepage", "category", "product", "buying_guide", "blog", "faq", "comparison", "local_landing", "consultation"]
+    },
+    "target_url_slug": { "type": "string" },
+    "observed_serp_domains": { "type": "array", "items": { "type": "string" } },
+    "observed_rank_position": { "type": ["integer", "null"] },
+    "opportunity_tier": { "type": "string", "enum": ["high", "medium", "low", "unknown"] },
+    "volume_status": {
+      "type": "string",
+      "enum": ["unavailable_no_tool", "third_party_measured"]
+    },
+    "measured_volume": { "type": ["integer", "null"] },
+    "evidence_type": {
+      "type": "string",
+      "enum": ["VERIFIED_FACT", "DIRECT_OBSERVATION", "THIRD_PARTY_ESTIMATE", "STRATEGIC_HYPOTHESIS", "RECOMMENDATION"]
+    },
+    "source_url": { "type": "string" },
+    "accessed_at": { "type": "string" },
+    "notes": { "type": "string" }
+  }
+}

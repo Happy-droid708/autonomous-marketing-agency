@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/qa-report.schema.json",
+  "title": "QualityAssuranceReport",
+  "type": "object",
+  "required": ["report_id", "campaign_id", "brand_id", "asset_paths", "creator_agent", "reviewer_agent", "verdict", "criteria_scores", "reasons", "reviewed_at"],
+  "additionalProperties": true,
+  "properties": {
+    "report_id": { "type": "string" },
+    "campaign_id": { "type": "string" },
+    "brand_id": { "type": "string" },
+    "asset_paths": { "type": "array", "items": { "type": "string" } },
+    "creator_agent": { "type": "string" },
+    "reviewer_agent": { "type": "string" },
+    "verdict": { "type": "string", "enum": ["PASS", "NEEDS_REVISION", "FAIL"] },
+    "criteria_scores": {
+      "type": "object",
+      "required": ["brand_consistency", "visual_quality", "text_accuracy", "product_accuracy", "composition", "marketing_relevance", "platform_compatibility", "technical_quality"],
+      "properties": {
+        "brand_consistency": { "type": "string", "enum": ["PASS", "NEEDS_REVISION", "FAIL"] },
+        "visual_quality": { "type": "string", "enum": ["PASS", "NEEDS_REVISION", "FAIL"] },
+        "text_accuracy": { "type": "string", "enum": ["PASS", "NEEDS_REVISION", "FAIL"] },
+        "product_accuracy": { "type": "string", "enum": ["PASS", "NEEDS_REVISION", "FAIL"] },
+        "composition": { "type": "string", "enum": ["PASS", "NEEDS_REVISION", "FAIL"] },
+        "marketing_relevance": { "type": "string", "enum": ["PASS", "NEEDS_REVISION", "FAIL"] },
+        "platform_compatibility": { "type": "string", "enum": ["PASS", "NEEDS_REVISION", "FAIL"] },
+        "technical_quality": { "type": "string", "enum": ["PASS", "NEEDS_REVISION", "FAIL"] }
+      }
+    },
+    "reasons": { "type": "array", "items": { "type": "string" } },
+    "revision_instructions": { "type": "array", "items": { "type": "string" } },
+    "reviewed_at": { "type": "string" }
+  }
+}

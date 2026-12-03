@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/campaign.schema.json",
+  "title": "Campaign",
+  "type": "object",
+  "required": ["campaign_id", "brand_id", "name", "objective", "workflow_type", "status", "created_at", "updated_at"],
+  "additionalProperties": true,
+  "properties": {
+    "campaign_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "brand_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "name": { "type": "string", "minLength": 1 },
+    "objective": {
+      "type": "string",
+      "enum": ["awareness", "consideration", "conversion", "seo_growth", "market_research", "community_marketing", "creative_production", "full_launch"]
+    },
+    "workflow_type": {
+      "type": "string",
+      "enum": ["market-research", "competitor-analysis", "gemstone-research", "meta-ads-research", "seo-research", "quora-marketing", "creative-production", "video-editing", "full-campaign"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["INITIALIZED", "RESEARCHING", "STRATEGIZING", "WAITING_FOR_APPROVAL", "PRODUCING", "QA_REVIEW", "COMPLETED", "PAUSED", "FAILED"]
+    },
+    "target_audience": { "type": "string" },
+    "channels": { "type": "array", "items": { "type": "string" } },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "prompt": { "type": "string" },
+        "reference_images": { "type": "array", "items": { "type": "string" } },
+        "reference_videos": { "type": "array", "items": { "type": "string" } },
+        "brand_assets": { "type": "array", "items": { "type": "string" } },
+        "competitor_urls": { "type": "array", "items": { "type": "string" } },
+        "documents": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "approvals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["gate_id", "stage", "status", "requested_at"],
+        "properties": {
+          "gate_id": { "type": "string" },
+          "stage": { "type": "string" },
+          "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "MODIFIED"] },
+          "requested_at": { "type": "string" },
+          "resolved_at": { "type": "string" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "checkpoint": {
+      "type": "object",
+      "properties": {
+        "last_completed_phase": { "type": "string" },
+        "last_task_id": { "type": "string" },
+        "updated_at": { "type": "string" }
+      }
+    },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" }
+  }
+}

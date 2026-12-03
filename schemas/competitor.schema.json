@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/competitor.schema.json",
+  "title": "CompetitorAnalysis",
+  "type": "object",
+  "required": ["brand_id", "domain", "url", "accessed_at", "positioning", "products", "seo", "trust", "pricing", "conversion", "opportunities"],
+  "additionalProperties": true,
+  "properties": {
+    "brand_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "domain": { "type": "string", "minLength": 3 },
+    "url": { "type": "string", "minLength": 8 },
+    "company_name": { "type": "string" },
+    "discovery_queries": { "type": "array", "items": { "type": "string" } },
+    "accessed_at": { "type": "string" },
+    "positioning": {
+      "type": "object",
+      "required": ["summary", "epistemic_type"],
+      "properties": {
+        "summary": { "type": "string" },
+        "target_segment": { "type": "string" },
+        "epistemic_type": { "type": "string", "enum": ["VERIFIED_FACT", "DIRECT_OBSERVATION", "THIRD_PARTY_ESTIMATE", "STRATEGIC_HYPOTHESIS", "RECOMMENDATION"] }
+      }
+    },
+    "products": {
+      "type": "object",
+      "required": ["categories"],
+      "properties": {
+        "categories": { "type": "array", "items": { "type": "string" } },
+        "flagship_items": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "seo": {
+      "type": "object",
+      "properties": {
+        "visible_strategy": { "type": "string" },
+        "title_pattern": { "type": "string" },
+        "structured_data_observed": { "type": "array", "items": { "type": "string" } },
+        "internal_linking_notes": { "type": "string" },
+        "unverified_metrics_note": { "type": "string" }
+      }
+    },
+    "keywords": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["term", "evidence_type"],
+        "properties": {
+          "term": { "type": "string" },
+          "observed_rank": { "type": ["integer", "null"] },
+          "query": { "type": "string" },
+          "evidence_type": { "type": "string", "enum": ["DIRECT_OBSERVATION", "THIRD_PARTY_ESTIMATE", "STRATEGIC_HYPOTHESIS"] }
+        }
+      }
+    },
+    "content": {
+      "type": "object",
+      "properties": {
+        "has_blog": { "type": "boolean" },
+        "guides": { "type": "array", "items": { "type": "string" } },
+        "topics": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "trust": {
+      "type": "object",
+      "properties": {
+        "certifications": { "type": "array", "items": { "type": "string" } },
+        "guarantees": { "type": "array", "items": { "type": "string" } },
+        "social_proof": { "type": "string" }
+      }
+    },
+    "pricing": {
+      "type": "object",
+      "properties": {
+        "model": { "type": "string" },
+        "currency": { "type": "string" },
+        "transparency": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "conversion": {
+      "type": "object",
+      "properties": {
+        "primary_ctas": { "type": "array", "items": { "type": "string" } },
+        "consultation_flow": { "type": "string" },
+        "checkout_notes": { "type": "string" }
+      }
+    },
+    "advertising": {
+      "type": "object",
+      "properties": {
+        "meta_ads_library_url": { "type": "string" },
+        "observed_angles": { "type": "array", "items": { "type": "string" } },
+        "ad_reference_ids": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "opportunities": {
+      "type": "object",
+      "required": ["weaknesses", "gaps"],
+      "properties": {
+        "weaknesses": { "type": "array", "items": { "type": "string" } },
+        "gaps": { "type": "array", "items": { "type": "string" } },
+        "epistemic_type": { "type": "string", "enum": ["STRATEGIC_HYPOTHESIS", "RECOMMENDATION", "DIRECT_OBSERVATION"] }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["url", "accessed_at"],
+        "properties": {
+          "url": { "type": "string" },
+          "accessed_at": { "type": "string" },
+          "note": { "type": "string" }
+        }
+      }
+    }
+  }
+}

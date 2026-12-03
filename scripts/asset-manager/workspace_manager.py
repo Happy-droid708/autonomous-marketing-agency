@@ -1,0 +1,1047 @@
+"""Multi-brand, multi-campaign workspace manager with strict isolation, versioning, and context compression."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[1]
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from agency_core import (
+    append_jsonl,
+    read_json,
+    resolve_brand_dir,
+    resolve_campaign_dir,
+    resolve_workspace,
+    slugify,
+    utc_now_iso,
+    write_json_atomic,
+)
+from security.sanitizer import redact_secrets, resolve_safe_path
+from validation.schema_validator import SCHEMAS_DIR, validate_against_schema
+
+
+BRAND_SUBDIRS = [
+    "identity",
+    "logos",
+    "typography",
+    "colours",
+    "products",
+    "guidelines",
+    "approved-assets",
+    "history",
+]
+
+BRAND_REFERENCE_SUBDIRS = [
+    "images",
+    "videos",
+    "audio",
+    "competitors",
+    "intel",
+]
+
+INTELLIGENCE_SUBDIRS = [
+    "markets",
+    "competitors",
+    "keywords",
+    "meta-ads",
+    "customer-research",
+    "seo-reports",
+]
+
+CAMPAIGN_SUBDIRS = [
+    "brief",
+    "references",
+    "research",
+    "strategy",
+    "prompts",
+    "generated-assets",
+    "quality-reports",
+    "final",
+]
+
+BLOG_SUBDIRS = [
+    "references",
+    "prompts",
+    "generated",
+]
+
+VIDEO_EDITING_SUBDIRS = [
+    "raw-stock",
+    "real-assets",
+    "motion-graphics",
+    "references",
+    "audio/voiceover",
+    "audio/bgm",
+    "audio/sfx",
+    "captions",
+    "projects",
+    "exports/instagram-reels",
+    "exports/youtube-shorts",
+    "exports/youtube-16x9",
+]
+
+META_ADS_SUBDIRS = [
+    "competitor-ads",
+    "gemstone-ads",
+    "jewellery-ads",
+    "astrology-ads",
+    "product-ads",
+    "video-ads",
+    "image-ads",
+    "promotional-ads",
+    "ad-copy",
+    "landing-pages",
+]
+
+QUORA_SUBDIRS = [
+    "discovered-questions",
+    "question-analysis",
+    "answer-drafts",
+    "approved-answers",
+    "published-answers",
+]
+
+TEMPLATE_SUBDIRS = [
+    "creative-briefs",
+    "seo-reports",
+    "competitor-reports",
+    "ad-copy",
+    "video-prompts",
+]
+
+SYSTEM_SUBDIRS = ["agents", "workflows", "schemas", "logs", "dead-letters"]
+
+
+def init_workspace(workspace_root: str | Path | None = None) -> Path:
+    """Create the top-level workspace tree (brands/, templates/, system/)."""
+    root = resolve_workspace(workspace_root)
+    for sub in ["brands", "templates", "system"]:
+        (root / sub).mkdir(parents=True, exist_ok=True)
+    for sub in TEMPLATE_SUBDIRS:
+        (root / "templates" / sub).mkdir(parents=True, exist_ok=True)
+    for sub in SYSTEM_SUBDIRS:
+        (root / "system" / sub).mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def init_brand_tree(brand_dir: Path) -> list[str]:
+    """Create all isolated subdirectories inside brands/<brand_id>/ and missing README guides."""
+    for sub in BRAND_SUBDIRS:
+        (brand_dir / sub).mkdir(parents=True, exist_ok=True)
+    (brand_dir / "memory").mkdir(parents=True, exist_ok=True)
+    for ref_sub in BRAND_REFERENCE_SUBDIRS:
+        (brand_dir / "references" / ref_sub).mkdir(parents=True, exist_ok=True)
+    for intel in INTELLIGENCE_SUBDIRS:
+        (brand_dir / "intelligence" / intel).mkdir(parents=True, exist_ok=True)
+    (brand_dir / "campaigns").mkdir(parents=True, exist_ok=True)
+    for sub in META_ADS_SUBDIRS:
+        (brand_dir / "meta-ads-library" / sub).mkdir(parents=True, exist_ok=True)
+    for sub in QUORA_SUBDIRS:
+        (brand_dir / "quora-marketing" / sub).mkdir(parents=True, exist_ok=True)
+    for sub in BLOG_SUBDIRS:
+        (brand_dir / "blogs" / sub).mkdir(parents=True, exist_ok=True)
+    for sub in VIDEO_EDITING_SUBDIRS:
+        (brand_dir / "video-editing" / sub).mkdir(parents=True, exist_ok=True)
+    db_path = brand_dir / "meta-ads-library" / "ad-intelligence-db.json"
+    if not db_path.exists():
+        write_json_atomic(db_path, {"updated_at": utc_now_iso(), "ads": []})
+    mem_path = brand_dir / "memory" / "brand-memory.json"
+    if not mem_path.exists():
+        write_json_atomic(
+            mem_path,
+            {
+                "brand_id": brand_dir.name,
+                "isolation_scope": f"brand:{brand_dir.name}",
+                "positioning_notes": [],
+                "audience_segments": [],
+                "key_learnings": [],
+                "workflow_history": [],
+                "updated_at": utc_now_iso(),
+            },
+        )
+    return _write_reference_readmes(brand_dir)
+
+
+def _write_reference_readmes(brand_dir: Path) -> list[str]:
+    """Create non-destructive README.md drop-guides inside brand reference folders if missing."""
+    brand_id = brand_dir.name
+    created: list[str] = []
+    guides = {
+        brand_dir / "references" / "README.md": (
+            f"# Brand Media & Competitor References (`{brand_id}`)\n\n"
+            "Drop your reference files directly into the matching subfolder:\n\n"
+            "- `images/` — Visual moodboards, product photos, UI screenshots (`.png`, `.jpg`, `.jpeg`, `.img`)\n"
+            "- `videos/` — Reference Reels/Shorts, pacing & transition examples (`.mp4`, `.mov`)\n"
+            "- `audio/` — Voiceover tone samples, BGM mood tracks, sonic cues (`.mp3`, `.wav`, `.m4a`)\n"
+            "- `competitors/` — Competitor ad screenshots & landing page captures (`.png`, `.jpg`, `.jpeg`, `.img`)\n"
+        ),
+        brand_dir / "references" / "competitors" / "README.md": (
+            f"# Competitor Visual References (`{brand_id}`)\n\n"
+            "Save competitor ad screenshots and landing-page visual captures here as `.png`, `.jpg`, `.jpeg`, or `.img`.\n"
+        ),
+        brand_dir / "blogs" / "references" / "README.md": (
+            f"# Blog References (`{brand_id}`)\n\n"
+            "Drop newspaper articles, editorial benchmarks, and Quora FAQ digests here (`.md`, `.txt`, `.pdf`).\n"
+        ),
+        brand_dir / "video-editing" / "README.md": (
+            f"# Precision Video Editing (`{brand_id}`)\n\n"
+            "- `raw-stock/` — Real stock footage & UI screen recordings\n"
+            "- `real-assets/` — Real product photos, screenshots, logos\n"
+            "- `motion-graphics/` — Custom generated transparent PNG icons & overlays\n"
+            "- `references/` — Video editing style, pacing, transition & caption references\n"
+            "- `audio/voiceover/`, `audio/bgm/`, `audio/sfx/` — Voice, BGM, and SFX stems\n"
+            "- `captions/` — Time-coded `.srt` & safe-zone `.ass` subtitles\n"
+            "- `projects/` — Edit plans & FFmpeg render scripts\n"
+            "- `exports/` — Ready-to-post `instagram-reels/`, `youtube-shorts/`, `youtube-16x9/`\n"
+        ),
+    }
+    for path, content in guides.items():
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+            created.append(str(path))
+    return created
+
+
+def ensure_brand_references(
+    brand_id: str | None = None,
+    *,
+    all_brands: bool = False,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Idempotently auto-create all brand reference folders and README guides (/auto-make-references)."""
+    root = resolve_workspace(workspace_root)
+    targets: list[Path] = []
+    if all_brands:
+        brands_dir = root / "brands"
+        if brands_dir.exists():
+            targets = [p for p in sorted(brands_dir.iterdir()) if p.is_dir() and not p.name.startswith("_")]
+    elif brand_id:
+        b_dir = resolve_brand_dir(root, brand_id)
+        if not (b_dir / "brand.json").exists():
+            raise FileNotFoundError(f"Brand '{slugify(brand_id)}' not found at {b_dir}")
+        targets = [b_dir]
+    else:
+        raise ValueError("Provide brand_id or set all_brands=True.")
+
+    updated_brands: list[dict[str, Any]] = []
+    for b_dir in targets:
+        created_readmes = init_brand_tree(b_dir)
+        updated_brands.append(
+            {
+                "brand_id": b_dir.name,
+                "references_root": str(b_dir / "references"),
+                "blogs_references": str(b_dir / "blogs" / "references"),
+                "video_editing_references": str(b_dir / "video-editing" / "references"),
+                "created_readmes": created_readmes,
+            }
+        )
+    return {"workspace": str(root), "brands_processed": updated_brands}
+
+
+def list_brands(workspace_root: str | Path | None = None) -> dict[str, Any]:
+    """Discover all saved brands, their reference asset paths/counts, and available slash commands (/brands)."""
+    candidate_roots: list[Path] = [resolve_workspace(workspace_root)]
+    if not workspace_root:
+        desktop_ws = Path.home().resolve() / "Desktop" / "marketing-workspace"
+        if desktop_ws not in candidate_roots:
+            candidate_roots.append(desktop_ws)
+
+    seen_ids: set[str] = set()
+    brands_out: list[dict[str, Any]] = []
+    active_ws = str(candidate_roots[0])
+
+    for ws_root in candidate_roots:
+        try:
+            brands_dir = ws_root / "brands"
+            if not brands_dir.exists():
+                continue
+            for b_dir in sorted(brands_dir.iterdir()):
+                if not b_dir.is_dir() or b_dir.name.startswith("_"):
+                    continue
+                b_json = read_json(b_dir / "brand.json")
+                if not b_json or b_json["brand_id"] in seen_ids:
+                    continue
+                seen_ids.add(b_json["brand_id"])
+                active_ws = str(ws_root)
+
+                def _count_files(p: Path) -> int:
+                    if not p.exists():
+                        return 0
+                    return sum(1 for f in p.iterdir() if f.is_file() and f.name.lower() != "readme.md")
+
+                camp_dir = b_dir / "campaigns"
+                campaigns = [
+                    c.name for c in sorted(camp_dir.iterdir()) if c.is_dir() and (c / "campaign.json").exists()
+                ] if camp_dir.exists() else []
+
+                brands_out.append(
+                    {
+                        "brand_id": b_json["brand_id"],
+                        "brand_name": b_json["brand_name"],
+                        "industry": b_json.get("industry", ""),
+                        "website_url": b_json.get("website_url", ""),
+                        "workspace_root": str(ws_root),
+                        "brand_path": str(b_dir),
+                        "references": {
+                            "images": {"path": str(b_dir / "references" / "images"), "count": _count_files(b_dir / "references" / "images")},
+                            "videos": {"path": str(b_dir / "references" / "videos"), "count": _count_files(b_dir / "references" / "videos")},
+                            "audio": {"path": str(b_dir / "references" / "audio"), "count": _count_files(b_dir / "references" / "audio")},
+                            "competitors": {"path": str(b_dir / "references" / "competitors"), "count": _count_files(b_dir / "references" / "competitors")},
+                            "blogs": {"path": str(b_dir / "blogs" / "references"), "count": _count_files(b_dir / "blogs" / "references")},
+                            "video_editing": {"path": str(b_dir / "video-editing" / "references"), "count": _count_files(b_dir / "video-editing" / "references")},
+                        },
+                        "campaigns": campaigns,
+                    }
+                )
+        except OSError:
+            continue
+
+    return {
+        "workspace": active_ws,
+        "active_brand_id": (get_active_brand(workspace_root=active_ws) or {}).get("brand_id"),
+        "brand_count": len(brands_out),
+        "brands": brands_out,
+        "commands": ["/new-brand", "/campaign", "/blog", "/real-video-edit", "/keyword", "/quora-answer", "/auto-make-references"],
+    }
+
+
+def select_brand(brand_id: str, workspace_root: str | Path | None = None) -> dict[str, Any]:
+    """Persistently select the active brand in system/active-brand.json for cross-harness continuity."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_dir = resolve_brand_dir(root, norm_brand)
+    brand_data = read_json(brand_dir / "brand.json")
+    if not brand_data:
+        raise FileNotFoundError(f"Brand '{norm_brand}' not found at {brand_dir}")
+    init_brand_tree(brand_dir)
+    state = {
+        "brand_id": norm_brand,
+        "brand_name": brand_data["brand_name"],
+        "industry": brand_data.get("industry", ""),
+        "selected_at": utc_now_iso(),
+    }
+    write_json_atomic(root / "system" / "active-brand.json", state)
+    return state
+
+
+def get_active_brand(workspace_root: str | Path | None = None) -> dict[str, Any] | None:
+    """Return the persisted active brand if set and valid on disk."""
+    root = resolve_workspace(workspace_root)
+    state = read_json(root / "system" / "active-brand.json")
+    if not state or not state.get("brand_id"):
+        return None
+    brand_file = resolve_brand_dir(root, state["brand_id"]) / "brand.json"
+    if not brand_file.exists():
+        return None
+    return state
+
+
+def update_brand_memory(
+    brand_id: str,
+    *,
+    positioning_note: str | None = None,
+    audience_segment: str | None = None,
+    learning: str | None = None,
+    workflow_event: dict[str, Any] | None = None,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Append deduplicated insights or workflow runs to brands/<brand_id>/memory/brand-memory.json."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_dir = resolve_brand_dir(root, norm_brand)
+    if not (brand_dir / "brand.json").exists():
+        raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
+    init_brand_tree(brand_dir)
+    mem_path = brand_dir / "memory" / "brand-memory.json"
+    mem = read_json(
+        mem_path,
+        default={
+            "brand_id": norm_brand,
+            "isolation_scope": f"brand:{norm_brand}",
+            "positioning_notes": [],
+            "audience_segments": [],
+            "key_learnings": [],
+            "workflow_history": [],
+            "updated_at": utc_now_iso(),
+        },
+    )
+    if positioning_note:
+        clean = redact_secrets(positioning_note.strip())
+        if clean and clean not in mem["positioning_notes"]:
+            mem["positioning_notes"].append(clean)
+    if audience_segment:
+        clean = redact_secrets(audience_segment.strip())
+        if clean and clean not in mem["audience_segments"]:
+            mem["audience_segments"].append(clean)
+    if learning:
+        clean = redact_secrets(learning.strip())
+        if clean and clean not in mem["key_learnings"]:
+            mem["key_learnings"].append(clean)
+    if workflow_event:
+        entry = {"timestamp": utc_now_iso(), **workflow_event}
+        mem["workflow_history"].append(entry)
+    mem["updated_at"] = utc_now_iso()
+    write_json_atomic(mem_path, mem)
+
+    # Also keep a human-readable markdown snapshot
+    md_lines = [
+        f"# Persistent Brand Memory — {norm_brand}",
+        f"Isolation Scope: `brand:{norm_brand}` | Updated: {mem['updated_at']}",
+        "",
+        "## Positioning Notes",
+        *([f"- {x}" for x in mem["positioning_notes"]] or ["- _None recorded yet_"]),
+        "",
+        "## Audience Segments",
+        *([f"- {x}" for x in mem["audience_segments"]] or ["- _None recorded yet_"]),
+        "",
+        "## Key Learnings",
+        *([f"- {x}" for x in mem["key_learnings"]] or ["- _None recorded yet_"]),
+        "",
+        "## Workflow History",
+        *([f"- `{w.get('timestamp')}` **{w.get('workflow')}**: {w.get('summary', '')}" for w in mem["workflow_history"][-20:]] or ["- _None yet_"]),
+    ]
+    (brand_dir / "memory" / "brand-memory.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    return mem
+
+
+def _validate_or_raise(schema_name: str, payload: dict[str, Any]) -> None:
+    schema = read_json(SCHEMAS_DIR / schema_name)
+    if not schema:
+        raise FileNotFoundError(f"Schema missing: {schema_name}")
+    errors = validate_against_schema(payload, schema)
+    if errors:
+        raise ValueError("Schema validation failed: " + "; ".join(errors))
+
+
+def create_brand(
+    brand_name: str,
+    industry: str,
+    *,
+    workspace_root: str | Path | None = None,
+    sub_niche: str = "",
+    website_url: str = "",
+    value_proposition: str = "",
+    tone_of_voice: list[str] | None = None,
+    colours_primary: list[str] | None = None,
+    typography_headings: str = "",
+    typography_body: str = "",
+) -> dict[str, Any]:
+    """Initialize or update an isolated brand profile directory with version snapshots."""
+    root = init_workspace(workspace_root)
+    brand_id = slugify(brand_name)
+    brand_dir = resolve_brand_dir(root, brand_id)
+    init_brand_tree(brand_dir)
+
+    now = utc_now_iso()
+    brand_file = brand_dir / "brand.json"
+    existing = read_json(brand_file) or {}
+    if existing:
+        prev_ver = int(existing.get("version", 1))
+        write_json_atomic(brand_dir / "history" / f"brand-v{prev_ver}.json", existing)
+        next_ver = prev_ver + 1
+    else:
+        next_ver = 1
+
+    brand_data: dict[str, Any] = {
+        "brand_id": brand_id,
+        "version": next_ver,
+        "brand_name": brand_name,
+        "industry": industry,
+        "sub_niche": sub_niche or existing.get("sub_niche", ""),
+        "website_url": website_url or existing.get("website_url", ""),
+        "isolation_scope": f"brand:{brand_id}",
+        "identity": {
+            "mission": existing.get("identity", {}).get("mission", ""),
+            "value_proposition": value_proposition or existing.get("identity", {}).get("value_proposition", ""),
+            "differentiators": existing.get("identity", {}).get("differentiators", []),
+            "tone_of_voice": tone_of_voice or existing.get("identity", {}).get("tone_of_voice", []),
+            "target_regions": existing.get("identity", {}).get("target_regions", []),
+        },
+        "colours": {
+            "primary": colours_primary or existing.get("colours", {}).get("primary", []),
+            "secondary": existing.get("colours", {}).get("secondary", []),
+            "accent": existing.get("colours", {}).get("accent", []),
+        },
+        "typography": {
+            "headings": typography_headings or existing.get("typography", {}).get("headings", ""),
+            "body": typography_body or existing.get("typography", {}).get("body", ""),
+        },
+        "logos": existing.get("logos", []),
+        "products": existing.get("products", []),
+        "guidelines": existing.get("guidelines", []),
+        "approved_assets": existing.get("approved_assets", []),
+        "references": existing.get("references", {"images": [], "videos": [], "audio": [], "competitors": [], "blogs": []}),
+        "research_dates": existing.get("research_dates", {}),
+        "created_at": existing.get("created_at", now),
+        "updated_at": now,
+    }
+    _validate_or_raise("brand.schema.json", brand_data)
+    write_json_atomic(brand_file, brand_data)
+    select_brand(brand_id, workspace_root=root)
+    append_jsonl(
+        root / "system" / "logs" / "workspace.jsonl",
+        {"timestamp": now, "event": "brand_upserted", "brand_id": brand_id, "version": next_ver},
+    )
+    return brand_data
+
+
+def add_brand_asset(
+    brand_id: str,
+    asset_type: str,
+    source_path: str | Path,
+    *,
+    workspace_root: str | Path | None = None,
+    product_name: str | None = None,
+    product_category: str = "general",
+) -> Path:
+    """Copy a logo, product image, guideline, or approved asset safely inside the brand folder."""
+    valid_types = {
+        "logo": ("logos", "logos"),
+        "product": ("products", "products"),
+        "guideline": ("guidelines", "guidelines"),
+        "approved": ("approved-assets", "approved_assets"),
+        "ref-image": ("references/images", "images"),
+        "ref-video": ("references/videos", "videos"),
+        "ref-audio": ("references/audio", "audio"),
+        "ref-competitor": ("references/competitors", "competitors"),
+        "ref-blog": ("blogs/references", "blogs"),
+        "video-stock": ("video-editing/raw-stock", "video_stock"),
+        "video-real-asset": ("video-editing/real-assets", "video_real_assets"),
+        "video-motion-gfx": ("video-editing/motion-graphics", "video_motion_graphics"),
+        "video-ref": ("video-editing/references", "video_references"),
+        "video-voiceover": ("video-editing/audio/voiceover", "video_voiceover"),
+        "video-bgm": ("video-editing/audio/bgm", "video_bgm"),
+        "video-sfx": ("video-editing/audio/sfx", "video_sfx"),
+        "video-caption": ("video-editing/captions", "video_captions"),
+    }
+    if asset_type not in valid_types:
+        raise ValueError(f"Unsupported asset_type {asset_type!r}; choose from {sorted(valid_types)}")
+
+    root = resolve_workspace(workspace_root)
+    brand_dir = resolve_brand_dir(root, brand_id)
+    brand_file = brand_dir / "brand.json"
+    brand_data = read_json(brand_file)
+    if not brand_data:
+        raise FileNotFoundError(f"Brand '{brand_id}' does not exist at {brand_file}")
+
+    src = Path(source_path).expanduser().resolve()
+    if not src.exists() or not src.is_file():
+        raise FileNotFoundError(f"Asset file not found: {src}")
+
+    folder_name, field_name = valid_types[asset_type]
+    dest_dir = brand_dir / folder_name
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    safe_filename = Path(src.name).name
+    dest = resolve_safe_path(dest_dir, safe_filename)
+    shutil.copy2(src, dest)
+    rel_ref = str(dest.relative_to(brand_dir)).replace("\\", "/")
+
+    if asset_type == "product":
+        products = brand_data.setdefault("products", [])
+        p_name = product_name or src.stem
+        match = next((p for p in products if p.get("name") == p_name), None)
+        if match is None:
+            products.append(
+                {
+                    "product_id": slugify(p_name),
+                    "name": p_name,
+                    "category": product_category,
+                    "image_paths": [rel_ref],
+                }
+            )
+        else:
+            imgs = match.setdefault("image_paths", [])
+            if rel_ref not in imgs:
+                imgs.append(rel_ref)
+    elif asset_type.startswith("ref-") or asset_type.startswith("video-"):
+        refs = brand_data.setdefault("references", {"images": [], "videos": [], "audio": [], "competitors": [], "blogs": []})
+        bucket = refs.setdefault(field_name, [])
+        if rel_ref not in bucket:
+            bucket.append(rel_ref)
+    else:
+        items = brand_data.setdefault(field_name, [])
+        if rel_ref not in items:
+            items.append(rel_ref)
+
+    brand_data["updated_at"] = utc_now_iso()
+    _validate_or_raise("brand.schema.json", brand_data)
+    write_json_atomic(brand_file, brand_data)
+    return dest
+
+
+def create_campaign(
+    brand_id: str,
+    campaign_name: str,
+    objective: str,
+    workflow_type: str,
+    *,
+    workspace_root: str | Path | None = None,
+    prompt: str = "",
+    target_audience: str = "",
+    channels: list[str] | None = None,
+) -> dict[str, Any]:
+    """Create an isolated campaign directory linked strictly to a single brand_id."""
+    root = init_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_dir = resolve_brand_dir(root, norm_brand)
+    brand_data = read_json(brand_dir / "brand.json")
+    if not brand_data:
+        raise FileNotFoundError(f"Cannot create campaign: brand '{norm_brand}' not found.")
+
+    campaign_id = f"{norm_brand}-{slugify(campaign_name)}"
+    camp_dir = brand_dir / "campaigns" / campaign_id
+    for sub in CAMPAIGN_SUBDIRS:
+        (camp_dir / sub).mkdir(parents=True, exist_ok=True)
+
+    now = utc_now_iso()
+    campaign_data: dict[str, Any] = {
+        "campaign_id": campaign_id,
+        "brand_id": norm_brand,
+        "name": campaign_name,
+        "objective": objective,
+        "workflow_type": workflow_type,
+        "status": "INITIALIZED",
+        "target_audience": target_audience,
+        "channels": channels or [],
+        "inputs": {
+            "prompt": redact_secrets(prompt),
+            "reference_images": [],
+            "reference_videos": [],
+            "brand_assets": [],
+            "competitor_urls": [],
+            "documents": [],
+        },
+        "approvals": [],
+        "checkpoint": {
+            "last_completed_phase": "INITIALIZED",
+            "last_task_id": "",
+            "updated_at": now,
+        },
+        "created_at": now,
+        "updated_at": now,
+    }
+    _validate_or_raise("campaign.schema.json", campaign_data)
+    write_json_atomic(camp_dir / "campaign.json", campaign_data)
+    if prompt:
+        (camp_dir / "brief" / "user-prompt.md").write_text(
+            f"# Campaign Brief\n\n{redact_secrets(prompt)}\n",
+            encoding="utf-8",
+        )
+    return campaign_data
+
+
+def get_brand_context(brand_id: str, workspace_root: str | Path | None = None) -> dict[str, Any]:
+    """Load strictly isolated context for one brand without touching other brands."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_dir = resolve_brand_dir(root, norm_brand)
+    brand_data = read_json(brand_dir / "brand.json")
+    if not brand_data:
+        raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
+
+    campaigns = []
+    camp_root = brand_dir / "campaigns"
+    if camp_root.exists():
+        for c_file in camp_root.glob("*/campaign.json"):
+            c_data = read_json(c_file)
+            if c_data and c_data.get("brand_id") == norm_brand:
+                campaigns.append(
+                    {
+                        "campaign_id": c_data["campaign_id"],
+                        "brand_id": c_data["brand_id"],
+                        "name": c_data["name"],
+                        "status": c_data["status"],
+                        "workflow_type": c_data["workflow_type"],
+                    }
+                )
+
+    intel_counts = {}
+    for sub in INTELLIGENCE_SUBDIRS:
+        sub_dir = brand_dir / "intelligence" / sub
+        intel_counts[sub] = len(list(sub_dir.glob("*"))) if sub_dir.exists() else 0
+
+    return {
+        "brand": brand_data,
+        "campaigns": campaigns,
+        "intelligence_artifact_counts": intel_counts,
+    }
+
+
+def retrieve_brand_history(
+    brand_id: str,
+    query: str = "",
+    *,
+    limit: int = 10,
+    workspace_root: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    """Retrieve historical campaigns and feedback strictly scoped to one brand_id."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    terms = [t.lower() for t in query.split() if t.strip()]
+    hits: list[dict[str, Any]] = []
+
+    camp_root = resolve_brand_dir(root, norm_brand) / "campaigns"
+    if not camp_root.exists():
+        return []
+    for c_dir in sorted(camp_root.iterdir()):
+        c_data = read_json(c_dir / "campaign.json")
+        if not c_data or c_data.get("brand_id") != norm_brand:
+            continue
+        fb = read_json(c_dir / "final" / "campaign-feedback.json")
+        haystack = json.dumps({"campaign": c_data, "feedback": fb}, ensure_ascii=False).lower()
+        if not terms or any(t in haystack for t in terms):
+            hits.append(
+                {
+                    "campaign_id": c_data["campaign_id"],
+                    "name": c_data["name"],
+                    "objective": c_data["objective"],
+                    "status": c_data["status"],
+                    "feedback_supplied": bool(fb and fb.get("performance_data_supplied")),
+                    "improvements": (fb or {}).get("improvements", []),
+                }
+            )
+    return hits[:limit]
+
+
+def build_agent_context(
+    brand_id: str,
+    campaign_id: str,
+    agent_role: str,
+    *,
+    max_chars: int = 4000,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Build a compressed, role-scoped, brand-isolated context slice for a specific agent."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_dir = resolve_brand_dir(root, norm_brand)
+    brand = read_json(brand_dir / "brand.json")
+    if not brand:
+        raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
+    camp = read_json(resolve_campaign_dir(root, campaign_id) / "campaign.json")
+    if camp and camp.get("brand_id") != norm_brand:
+        raise PermissionError(f"Brand isolation violation: campaign '{campaign_id}' belongs to '{camp.get('brand_id')}', not '{norm_brand}'.")
+
+    role_l = agent_role.lower()
+    mem = read_json(brand_dir / "memory" / "brand-memory.json", default={})
+    slice_data: dict[str, Any] = {
+        "brand_id": norm_brand,
+        "isolation_scope": brand["isolation_scope"],
+        "brand_name": brand["brand_name"],
+        "industry": brand["industry"],
+        "campaign_id": campaign_id,
+        "agent_role": agent_role,
+        "brand_memory": {
+            "positioning_notes": (mem.get("positioning_notes") or [])[-5:],
+            "audience_segments": (mem.get("audience_segments") or [])[-5:],
+            "key_learnings": (mem.get("key_learnings") or [])[-5:],
+        },
+    }
+
+    if any(k in role_l for k in ("creative", "visual", "brand", "prompt", "qa", "quality", "continuity", "video", "audio", "editor", "motion")):
+        slice_data["colours"] = brand.get("colours", {})
+        slice_data["typography"] = brand.get("typography", {})
+        slice_data["tone_of_voice"] = brand.get("identity", {}).get("tone_of_voice", [])
+        slice_data["logos"] = brand.get("logos", [])
+        slice_data["products"] = brand.get("products", [])[:5]
+        refs: dict[str, list[str]] = {}
+        for ref_sub in BRAND_REFERENCE_SUBDIRS:
+            registered = list((brand.get("references") or {}).get(ref_sub, []))
+            ref_dir = brand_dir / "references" / ref_sub
+            if ref_dir.exists():
+                for f in sorted(ref_dir.iterdir()):
+                    if f.is_file() and f.name.lower() != "readme.md":
+                        rel = str(f.relative_to(brand_dir)).replace("\\", "/")
+                        if rel not in registered:
+                            registered.append(rel)
+            refs[ref_sub] = registered
+        slice_data["references"] = refs
+        ve_dir = brand_dir / "video-editing"
+        if ve_dir.exists():
+            ve_inventory: dict[str, list[str]] = {}
+            for sub in VIDEO_EDITING_SUBDIRS:
+                s_dir = ve_dir / sub
+                if s_dir.exists():
+                    ve_inventory[sub] = [
+                        str(f.relative_to(brand_dir)).replace("\\", "/")
+                        for f in sorted(s_dir.iterdir())
+                        if f.is_file() and f.name.lower() != "readme.md"
+                    ]
+            slice_data["video_editing"] = ve_inventory
+    if any(k in role_l for k in ("seo", "keyword", "competitor", "strategist", "blog", "content")):
+        comp_dir = brand_dir / "intelligence" / "competitors"
+        comp_domains = [p.stem for p in sorted(comp_dir.glob("*.json"))][:15] if comp_dir.exists() else []
+        kws = read_json(brand_dir / "intelligence" / "keywords" / "keywords.json", default=[])
+        slice_data["competitor_domains"] = comp_domains
+        slice_data["keyword_count"] = len(kws)
+        slice_data["sample_clusters"] = sorted({k["cluster"] for k in kws})[:10]
+        blog_refs_dir = brand_dir / "blogs" / "references"
+        if blog_refs_dir.exists():
+            slice_data["blog_references"] = [
+                str(f.relative_to(brand_dir)).replace("\\", "/")
+                for f in sorted(blog_refs_dir.iterdir())
+                if f.is_file() and f.name.lower() != "readme.md"
+            ]
+
+    serialized = json.dumps(slice_data, ensure_ascii=False)
+    if len(serialized) > max_chars:
+        slice_data["compressed"] = True
+        slice_data["products"] = slice_data.get("products", [])[:2]
+        slice_data["competitor_domains"] = slice_data.get("competitor_domains", [])[:8]
+    return slice_data
+
+
+def record_research_date(
+    brand_id: str,
+    research_key: str,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Update last-researched timestamp for a research category on a brand."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_file = root / "brands" / norm_brand / "brand.json"
+    brand_data = read_json(brand_file)
+    if not brand_data:
+        raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
+    now = utc_now_iso()
+    brand_data.setdefault("research_dates", {})[research_key] = now
+    brand_data["updated_at"] = now
+    write_json_atomic(brand_file, brand_data)
+    return brand_data["research_dates"]
+
+
+def check_staleness(
+    brand_id: str,
+    research_key: str,
+    *,
+    max_age_days: int = 30,
+    refresh: bool = False,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Check whether prior research is fresh enough to reuse or needs refresh."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_data = read_json(root / "brands" / norm_brand / "brand.json")
+    if not brand_data:
+        raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
+    if refresh:
+        return {"research_key": research_key, "needs_refresh": True, "reason": "explicit_refresh_requested"}
+
+    last_str = brand_data.get("research_dates", {}).get(research_key)
+    if not last_str:
+        return {"research_key": research_key, "needs_refresh": True, "reason": "never_researched"}
+
+    last_dt = datetime.fromisoformat(last_str)
+    age = datetime.now(timezone.utc) - last_dt
+    stale = age > timedelta(days=max_age_days)
+    return {
+        "research_key": research_key,
+        "last_researched": last_str,
+        "age_days": round(age.total_seconds() / 86400, 2),
+        "needs_refresh": stale,
+        "reason": "stale" if stale else "fresh_reusable",
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Manage multi-brand marketing workspaces.")
+    parser.add_argument("--workspace", default=None, help="Path to marketing-workspace root")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("init-workspace", help="Create workspace directory layout")
+
+    p_brand = sub.add_parser("create-brand", help="Create or update a brand profile")
+    p_brand.add_argument("--name", required=True)
+    p_brand.add_argument("--industry", required=True)
+    p_brand.add_argument("--sub-niche", default="")
+    p_brand.add_argument("--website", default="")
+    p_brand.add_argument("--value-prop", default="")
+    p_brand.add_argument("--tone", nargs="*", default=[])
+    p_brand.add_argument("--colours", nargs="*", default=[])
+
+    p_asset = sub.add_parser("add-asset", help="Add a logo, product image, guideline, approved asset, or media reference")
+    p_asset.add_argument("--brand-id", required=True)
+    p_asset.add_argument(
+        "--type",
+        required=True,
+        choices=[
+            "logo",
+            "product",
+            "guideline",
+            "approved",
+            "ref-image",
+            "ref-video",
+            "ref-audio",
+            "ref-competitor",
+            "ref-blog",
+            "video-stock",
+            "video-real-asset",
+            "video-motion-gfx",
+            "video-ref",
+            "video-voiceover",
+            "video-bgm",
+            "video-sfx",
+            "video-caption",
+        ],
+    )
+    p_asset.add_argument("--file", required=True)
+    p_asset.add_argument("--product-name", default=None)
+    p_asset.add_argument("--product-category", default="general")
+
+    p_camp = sub.add_parser("create-campaign", help="Create a campaign isolated to a brand")
+    p_camp.add_argument("--brand-id", required=True)
+    p_camp.add_argument("--name", required=True)
+    p_camp.add_argument("--objective", required=True)
+    p_camp.add_argument("--workflow", required=True)
+    p_camp.add_argument("--prompt", default="")
+    p_camp.add_argument("--audience", default="")
+    p_camp.add_argument("--channels", nargs="*", default=[])
+
+    p_ctx = sub.add_parser("get-brand-context", help="Inspect isolated brand context")
+    p_ctx.add_argument("--brand-id", required=True)
+
+    p_agent_ctx = sub.add_parser("agent-context", help="Build compressed role-scoped context")
+    p_agent_ctx.add_argument("--brand-id", required=True)
+    p_agent_ctx.add_argument("--campaign-id", required=True)
+    p_agent_ctx.add_argument("--role", required=True)
+    p_agent_ctx.add_argument("--max-chars", type=int, default=4000)
+
+    p_hist = sub.add_parser("brand-history", help="Retrieve historical campaigns for one brand")
+    p_hist.add_argument("--brand-id", required=True)
+    p_hist.add_argument("--query", default="")
+
+    p_stale = sub.add_parser("check-staleness", help="Check if research needs refresh")
+    p_stale.add_argument("--brand-id", required=True)
+    p_stale.add_argument("--key", required=True)
+    p_stale.add_argument("--max-age-days", type=int, default=30)
+    p_stale.add_argument("--refresh", action="store_true")
+
+    sub.add_parser("list-brands", help="List all saved brands and reference asset folders (/brands)")
+
+    p_refs = sub.add_parser("ensure-references", help="Auto-create all brand reference folders & READMEs (/auto-make-references)")
+    p_refs.add_argument("--brand-id", default=None)
+    p_refs.add_argument("--all", action="store_true")
+
+    p_sel = sub.add_parser("select-brand", help="Persistently select active brand across harness sessions")
+    p_sel.add_argument("--brand-id", required=True)
+
+    sub.add_parser("get-active-brand", help="Inspect the currently selected active brand")
+
+    p_mem = sub.add_parser("update-memory", help="Append deduplicated insight to brand-memory.json")
+    p_mem.add_argument("--brand-id", required=True)
+    p_mem.add_argument("--positioning", default=None)
+    p_mem.add_argument("--audience", default=None)
+    p_mem.add_argument("--learning", default=None)
+
+    args = parser.parse_args(argv)
+    if args.cmd == "init-workspace":
+        root = init_workspace(args.workspace)
+        print(json.dumps({"workspace": str(root)}, indent=2))
+    elif args.cmd == "create-brand":
+        res = create_brand(
+            args.name,
+            args.industry,
+            workspace_root=args.workspace,
+            sub_niche=args.sub_niche,
+            website_url=args.website,
+            value_proposition=args.value_prop,
+            tone_of_voice=args.tone,
+            colours_primary=args.colours,
+        )
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "add-asset":
+        dest = add_brand_asset(
+            args.brand_id,
+            args.type,
+            args.file,
+            workspace_root=args.workspace,
+            product_name=args.product_name,
+            product_category=args.product_category,
+        )
+        print(json.dumps({"saved_to": str(dest)}, indent=2))
+    elif args.cmd == "create-campaign":
+        res = create_campaign(
+            args.brand_id,
+            args.name,
+            args.objective,
+            args.workflow,
+            workspace_root=args.workspace,
+            prompt=args.prompt,
+            target_audience=args.audience,
+            channels=args.channels,
+        )
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "get-brand-context":
+        print(json.dumps(get_brand_context(args.brand_id, args.workspace), indent=2))
+    elif args.cmd == "agent-context":
+        print(
+            json.dumps(
+                build_agent_context(
+                    args.brand_id,
+                    args.campaign_id,
+                    args.role,
+                    max_chars=args.max_chars,
+                    workspace_root=args.workspace,
+                ),
+                indent=2,
+            )
+        )
+    elif args.cmd == "brand-history":
+        print(json.dumps(retrieve_brand_history(args.brand_id, args.query, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "check-staleness":
+        print(
+            json.dumps(
+                check_staleness(
+                    args.brand_id,
+                    args.key,
+                    max_age_days=args.max_age_days,
+                    refresh=args.refresh,
+                    workspace_root=args.workspace,
+                ),
+                indent=2,
+            )
+        )
+    elif args.cmd == "list-brands":
+        print(json.dumps(list_brands(workspace_root=args.workspace), indent=2))
+    elif args.cmd == "ensure-references":
+        print(
+            json.dumps(
+                ensure_brand_references(
+                    args.brand_id,
+                    all_brands=args.all,
+                    workspace_root=args.workspace,
+                ),
+                indent=2,
+            )
+        )
+    elif args.cmd == "select-brand":
+        print(json.dumps(select_brand(args.brand_id, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "get-active-brand":
+        print(json.dumps({"active_brand": get_active_brand(workspace_root=args.workspace)}, indent=2))
+    elif args.cmd == "update-memory":
+        print(
+            json.dumps(
+                update_brand_memory(
+                    args.brand_id,
+                    positioning_note=args.positioning,
+                    audience_segment=args.audience,
+                    learning=args.learning,
+                    workspace_root=args.workspace,
+                ),
+                indent=2,
+            )
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

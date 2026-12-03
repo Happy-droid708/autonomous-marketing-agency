@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/feedback.schema.json",
+  "title": "CampaignFeedbackRecord",
+  "type": "object",
+  "required": ["campaign_id", "brand_id", "brief_summary", "approved_versions", "performance_data_supplied", "recorded_at"],
+  "additionalProperties": true,
+  "properties": {
+    "campaign_id": { "type": "string" },
+    "brand_id": { "type": "string" },
+    "brief_summary": { "type": "string" },
+    "research_refs": { "type": "array", "items": { "type": "string" } },
+    "creative_decisions": { "type": "array", "items": { "type": "string" } },
+    "generated_assets": { "type": "array", "items": { "type": "string" } },
+    "qa_report_refs": { "type": "array", "items": { "type": "string" } },
+    "user_feedback": { "type": "array", "items": { "type": "string" } },
+    "approved_versions": { "type": "array", "items": { "type": "string" } },
+    "performance_data_supplied": { "type": "boolean" },
+    "performance_metrics": {
+      "type": ["object", "null"],
+      "properties": {
+        "impressions": { "type": "integer", "minimum": 0 },
+        "reach": { "type": "integer", "minimum": 0 },
+        "clicks": { "type": "integer", "minimum": 0 },
+        "ctr_percent": { "type": "number", "minimum": 0 },
+        "cpc": { "type": "number", "minimum": 0 },
+        "cpm": { "type": "number", "minimum": 0 },
+        "conversions": { "type": "integer", "minimum": 0 },
+        "cpa": { "type": "number", "minimum": 0 },
+        "engagement_rate_percent": { "type": "number", "minimum": 0 },
+        "currency": { "type": "string" },
+        "source_note": { "type": "string" }
+      }
+    },
+    "improvements": { "type": "array", "items": { "type": "string" } },
+    "recorded_at": { "type": "string" }
+  }
+}

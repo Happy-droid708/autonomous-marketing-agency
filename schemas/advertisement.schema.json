@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/advertisement.schema.json",
+  "title": "MetaAdReference",
+  "type": "object",
+  "required": ["ad_id", "advertiser", "source_url", "ad_library_reference", "date_discovered", "format", "category_folder", "marketing_angle"],
+  "additionalProperties": true,
+  "properties": {
+    "ad_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-_]*$" },
+    "brand_id": { "type": "string" },
+    "advertiser": { "type": "string", "minLength": 1 },
+    "source_url": { "type": "string", "minLength": 8 },
+    "ad_library_reference": { "type": "string", "minLength": 1 },
+    "date_discovered": { "type": "string" },
+    "format": { "type": "string", "enum": ["image", "video", "carousel", "collection", "unknown"] },
+    "category_folder": {
+      "type": "string",
+      "enum": ["competitor-ads", "gemstone-ads", "jewellery-ads", "astrology-ads", "product-ads", "video-ads", "image-ads", "promotional-ads", "ad-copy", "landing-pages"]
+    },
+    "creative_assets": { "type": "array", "items": { "type": "string" } },
+    "hook": { "type": "string" },
+    "ad_copy": { "type": "string" },
+    "headline": { "type": "string" },
+    "cta": { "type": "string" },
+    "promotional_offer": { "type": "string" },
+    "landing_page": { "type": "string" },
+    "visual_analysis": { "type": "string" },
+    "marketing_angle": { "type": "string" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "research_notes": { "type": "string" },
+    "epistemic_type": {
+      "type": "string",
+      "enum": ["DIRECT_OBSERVATION", "STRATEGIC_HYPOTHESIS"]
+    }
+  }
+}
