@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import importlib.util
 import json
@@ -428,6 +429,12 @@ def build_dashboard_state(
 
     sections_spec = [
         (
+            "my-references",
+            "My References (User-Supplied Drops)",
+            brand_dir / "references" / "user-supplied",
+            [brand_dir / "references" / "user-supplied"],
+        ),
+        (
             "blogs",
             "Blogs (Generated, Prompts & References)",
             brand_dir / "blogs",
@@ -700,6 +707,8 @@ def build_dashboard_state(
             "brand_name": brand_data.get("brand_name", chosen_id),
             "industry": brand_data.get("industry", ""),
             "website_url": brand_data.get("website_url", ""),
+            "reference_mode": brand_data.get("reference_mode", "auto"),
+            "user_supplied_root": str((brand_dir / "references" / "user-supplied").resolve()),
             "local_path": str(brand_dir),
             "brand_json_url": _local_url(brand_dir / "brand.json") if (brand_dir / "brand.json").exists() else None,
         },
@@ -1075,6 +1084,30 @@ DASHBOARD_HTML = """<!doctype html>
     .prob { padding: 9px 12px; border-radius: 13px; margin-bottom: 7px; font-size: 12px; background: var(--clay-well); border-left: 3px solid var(--amber); box-shadow: var(--shadow-inset); }
     .prob.error { border-left-color: var(--red); }
     .prob.info { border-left-color: var(--blue); }
+    .mode-switch {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px;
+      border-radius: 15px; background: var(--clay-well); box-shadow: var(--shadow-inset);
+      border: 1px solid rgba(255,255,255,0.035);
+    }
+    .mode-btn {
+      border: 1px solid transparent; background: transparent; color: var(--muted);
+      padding: 7px 8px; border-radius: 11px; font-size: 11px; font-weight: 700; cursor: pointer;
+      transition: all .16s ease;
+    }
+    .mode-btn:hover { color: var(--text); }
+    .mode-btn.active {
+      background: linear-gradient(145deg, #272112, #161826); color: var(--gold-soft);
+      border-color: rgba(212,175,55,0.38); box-shadow: var(--shadow-btn);
+    }
+    .upload-zone {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      padding: 10px 12px; border-radius: 15px; background: var(--clay-well);
+      border: 1px dashed rgba(212,175,55,0.34); box-shadow: var(--shadow-inset); margin-bottom: 10px;
+    }
+    .upload-zone select {
+      background: #10182b; color: var(--text); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px; padding: 6px 9px; font-size: 11.5px;
+    }
     .toast {
       position: fixed; bottom: 18px; right: 18px; background: linear-gradient(145deg, #16223f, #0d152a);
       border: 1px solid rgba(56,189,248,0.35); box-shadow: var(--shadow-clay-sm);
@@ -1110,6 +1143,11 @@ DASHBOARD_HTML = """<!doctype html>
           <div class="sb-mini"><b style="color:var(--amber)" id="sbProb">0</b><span class="sub">Alert</span></div>
           <div class="sb-mini"><b style="color:var(--gold-soft)" id="sbTime">0s</b><span class="sub">Time</span></div>
         </div>
+      </div>
+
+      <div class="mode-switch" id="modeSwitch" title="Switch between Full Auto System vs Your Own References">
+        <button type="button" class="mode-btn" data-mode="auto">Auto System</button>
+        <button type="button" class="mode-btn" data-mode="user_references">My References</button>
       </div>
 
       <div class="sb-nav" id="sbNav"></div>
@@ -1396,6 +1434,20 @@ DASHBOARD_HTML = """<!doctype html>
           : (sec.files || []);
         const chosenFile = files.find(f => f.local_path === activePreviewPath) || files[0] || null;
 
+        const isMyRefs = sec.id === "my-references";
+        const uploadHtml = isMyRefs ? `
+          <div class="upload-zone">
+            <select id="upCat" aria-label="Reference category">
+              <option value="images">images</option>
+              <option value="videos">videos</option>
+              <option value="audio">audio</option>
+              <option value="competitors">competitors</option>
+              <option value="documents">documents</option>
+            </select>
+            <input type="file" id="upFileInput" multiple style="font-size:11px;color:var(--muted);flex:1;min-width:140px" />
+            <button type="button" class="btn btn-gold" id="upSaveBtn">Save to My References</button>
+          </div>` : "";
+
         pane.innerHTML = `
           <div class="clay-card head-card">
             <div style="min-width:0;flex:1">
@@ -1411,6 +1463,7 @@ DASHBOARD_HTML = """<!doctype html>
           <div class="split-pane">
             <div class="pane-col">
               <div class="col-title"><span>Local Files</span><span>${files.length} items</span></div>
+              ${uploadHtml}
               <div class="pane-scroll">
                 ${files.length
                   ? files.map(f => `
@@ -1442,6 +1495,29 @@ DASHBOARD_HTML = """<!doctype html>
 
         window.__CURRENT_FILES = files;
         loadInlinePreview(chosenFile);
+        const upBtn = document.getElementById("upSaveBtn");
+        if (upBtn) {
+          upBtn.onclick = async () => {
+            const inpF = document.getElementById("upFileInput");
+            const cat = document.getElementById("upCat").value;
+            if (!inpF || !inpF.files.length) { showToast("Choose one or more files first."); return; }
+            for (const f of inpF.files) {
+              const b64 = await new Promise((resolve) => {
+                const rd = new FileReader();
+                rd.onload = () => resolve(String(rd.result).split(",")[1] || "");
+                rd.readAsDataURL(f);
+              });
+              const r = await fetch("/api/references/upload", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ brand_id: currentBrand, category: cat, filename: f.name, content_base64: b64 }),
+              }).then(x => x.json());
+              if (r.saved_path) activePreviewPath = r.saved_path;
+            }
+            showToast("Saved " + inpF.files.length + " file(s) into My References");
+            await refresh(true);
+          };
+        }
         const inp = document.getElementById("secSearchInput");
         if (inp) {
           inp.oninput = (e) => {
@@ -1458,6 +1534,11 @@ DASHBOARD_HTML = """<!doctype html>
       }
 
       // Overview & Health (fits cleanly in single-screen pane)
+      const activeMode = (d.brand && d.brand.reference_mode) || "auto";
+      document.querySelectorAll(".mode-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("data-mode") === activeMode);
+      });
+
       const s = d.summary || {};
       const h = d.health || {};
       const dims = h.dimensions || {};
@@ -1470,13 +1551,21 @@ DASHBOARD_HTML = """<!doctype html>
         ["editorial_quality", "Editorial Quality"],
         ["workflow_readiness", "Workflow Coverage"],
       ];
+      const refMode = (d.brand && d.brand.reference_mode) || "auto";
+      const modePill = refMode === "user_references"
+        ? `<span class="pill WAITING_FOR_APPROVAL">MODE: MY REFERENCES (USER END)</span>`
+        : `<span class="pill COMPLETED">MODE: AUTO SYSTEM</span>`;
       pane.innerHTML = `
         <div class="clay-card head-card">
           <div style="min-width:0;flex:1">
-            <h1 style="margin:0;font-size:18px">${esc((d.brand && d.brand.brand_name) || "Workspace")} — Marketing Operating System</h1>
-            <div class="mono-path" style="margin-top:3px">${esc((d.brand && d.brand.local_path) || d.workspace || "")}</div>
+            <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
+              <h1 style="margin:0;font-size:18px">${esc((d.brand && d.brand.brand_name) || "Workspace")} — Marketing Operating System</h1>
+              ${modePill}
+            </div>
+            <div class="mono-path" style="margin-top:3px">${esc(refMode === "user_references" ? ((d.brand && d.brand.user_supplied_root) || "") : ((d.brand && d.brand.local_path) || d.workspace || ""))}</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${refMode === "user_references" ? `<button class="btn btn-gold" data-sel-type="section" data-sel-id="my-references">Open My References Drop</button>` : ""}
             <button class="btn js-copy" data-path="${esc((d.brand && d.brand.local_path) || d.workspace || "")}">Copy Brand Path</button>
             <button class="btn" id="detectRefsBtn">Run Gap Check</button>
             <button class="btn btn-gold" id="exportBriefBtn">Export Brief</button>
@@ -1582,6 +1671,11 @@ DASHBOARD_HTML = """<!doctype html>
         </button>`;
       }).join("");
 
+      const activeMode = (d.brand && d.brand.reference_mode) || "auto";
+      document.querySelectorAll(".mode-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("data-mode") === activeMode);
+      });
+
       const s = d.summary || {};
       baseElapsed = Number(s.elapsed_seconds || 0);
       baseFetchTs = Date.now();
@@ -1659,6 +1753,23 @@ DASHBOARD_HTML = """<!doctype html>
       if (cp) {
         e.stopPropagation();
         copyPath(cp.getAttribute("data-path"));
+        return;
+      }
+      const modeBtn = e.target.closest(".mode-btn");
+      if (modeBtn && currentBrand) {
+        const nextMode = modeBtn.getAttribute("data-mode");
+        fetch("/api/brand/mode", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ brand_id: currentBrand, mode: nextMode }),
+        }).then(() => {
+          showToast(nextMode === "user_references" ? "Switched to My References Mode" : "Switched to Auto System Mode");
+          if (nextMode === "user_references") {
+            selected = { type: "section", id: "my-references" };
+            activePreviewPath = "";
+          }
+          refresh(true);
+        }).catch(() => {});
         return;
       }
       const navBtn = e.target.closest("[data-sel-type]");
@@ -1796,7 +1907,7 @@ def make_handler(workspace_root: str | Path | None = None):
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 length = 0
-            raw_body = self.rfile.read(min(length, 65536)) if length > 0 else b"{}"
+            raw_body = self.rfile.read(min(length, 20_000_000)) if length > 0 else b"{}"
             try:
                 body_json = json.loads(raw_body.decode("utf-8") or "{}")
             except json.JSONDecodeError:
@@ -1807,6 +1918,24 @@ def make_handler(workspace_root: str | Path | None = None):
                 if parsed.path == "/api/brand/select":
                     wm = _load_mod("workspace_manager", "asset-manager/workspace_manager.py")
                     res = wm.select_brand(body_json.get("brand_id", ""), workspace_root=root)
+                elif parsed.path == "/api/brand/mode":
+                    wm = _load_mod("workspace_manager", "asset-manager/workspace_manager.py")
+                    res = wm.set_brand_mode(body_json.get("brand_id", ""), body_json.get("mode", "auto"), workspace_root=root)
+                elif parsed.path == "/api/references/upload":
+                    wm = _load_mod("workspace_manager", "asset-manager/workspace_manager.py")
+                    from security.sanitizer import resolve_safe_path
+                    bid = slugify(body_json.get("brand_id", ""))
+                    cat = body_json.get("category", "documents")
+                    if cat not in {"images", "videos", "audio", "competitors", "documents"}:
+                        raise ValueError(f"Unsupported upload category: {cat}")
+                    fname = Path(str(body_json.get("filename", "reference.txt"))).name
+                    raw_bytes = base64.b64decode(body_json.get("content_base64", ""))
+                    bdir = resolve_brand_dir(root, bid)
+                    wm.init_brand_tree(bdir)
+                    dest = resolve_safe_path(bdir / "references" / "user-supplied" / cat, fname)
+                    dest.write_bytes(raw_bytes)
+                    ing = wm.ingest_user_references(bid, [dest], category=cat, workspace_root=root)
+                    res = {"saved_path": str(dest.resolve()), **ing}
                 elif parsed.path == "/api/references/detect":
                     re_eng = _load_mod("reference_engine", "research-utils/reference_engine.py")
                     res = re_eng.detect_missing_references(

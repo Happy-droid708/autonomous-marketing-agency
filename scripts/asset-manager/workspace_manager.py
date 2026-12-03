@@ -45,6 +45,11 @@ BRAND_REFERENCE_SUBDIRS = [
     "audio",
     "competitors",
     "intel",
+    "user-supplied/images",
+    "user-supplied/videos",
+    "user-supplied/audio",
+    "user-supplied/competitors",
+    "user-supplied/documents",
 ]
 
 INTELLIGENCE_SUBDIRS = [
@@ -266,6 +271,16 @@ def _write_reference_readmes(brand_dir: Path) -> list[str]:
         brand_dir / "edited-videos" / "README.md": (
             f"# Edited Videos (`{brand_id}`)\n\n"
             "Final precision-edited Reels, YouTube Shorts, and 16:9 exports ready for publishing.\n"
+        ),
+        brand_dir / "references" / "user-supplied" / "README.md": (
+            f"# User-Supplied References (`{brand_id}`)\n\n"
+            "Use this folder when running in **My References Mode** (`reference_mode: user_references`).\n"
+            "Drop your own reference files from your end into:\n\n"
+            "- `images/` — Visual style, product & ad layout references\n"
+            "- `videos/` — Reference videos, hooks & pacing samples\n"
+            "- `audio/` — Voiceover samples, BGM tracks & SFX\n"
+            "- `competitors/` — Competitor screenshots & tearsheets\n"
+            "- `documents/` — Briefs, scripts, PDFs, newspaper clippings & notes\n"
         ),
     }
     for path, content in guides.items():
@@ -499,6 +514,7 @@ def create_brand(
     colours_primary: list[str] | None = None,
     typography_headings: str = "",
     typography_body: str = "",
+    reference_mode: str | None = None,
 ) -> dict[str, Any]:
     """Initialize or update an isolated brand profile directory with version snapshots."""
     root = init_workspace(workspace_root)
@@ -516,6 +532,10 @@ def create_brand(
     else:
         next_ver = 1
 
+    chosen_mode = reference_mode or existing.get("reference_mode") or "auto"
+    if chosen_mode not in {"auto", "user_references"}:
+        raise ValueError("reference_mode must be 'auto' or 'user_references'")
+
     brand_data: dict[str, Any] = {
         "brand_id": brand_id,
         "version": next_ver,
@@ -523,6 +543,7 @@ def create_brand(
         "industry": industry,
         "sub_niche": sub_niche or existing.get("sub_niche", ""),
         "website_url": website_url or existing.get("website_url", ""),
+        "reference_mode": chosen_mode,
         "isolation_scope": f"brand:{brand_id}",
         "identity": {
             "mission": existing.get("identity", {}).get("mission", ""),
@@ -869,6 +890,91 @@ def build_agent_context(
     return slice_data
 
 
+def set_brand_mode(
+    brand_id: str,
+    mode: str,
+    *,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Switch a brand's operating reference mode between 'auto' and 'user_references'."""
+    if mode not in {"auto", "user_references"}:
+        raise ValueError("mode must be 'auto' or 'user_references'")
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_dir = resolve_brand_dir(root, norm_brand)
+    brand_file = brand_dir / "brand.json"
+    brand_data = read_json(brand_file)
+    if not brand_data:
+        raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
+    init_brand_tree(brand_dir)
+    now = utc_now_iso()
+    brand_data["reference_mode"] = mode
+    brand_data["updated_at"] = now
+    _validate_or_raise("brand.schema.json", brand_data)
+    write_json_atomic(brand_file, brand_data)
+    update_brand_memory(
+        norm_brand,
+        workflow_event={"workflow": "reference-mode", "summary": f"Switched reference_mode to '{mode}'"},
+        workspace_root=root,
+    )
+    append_jsonl(
+        root / "system" / "logs" / "workspace.jsonl",
+        {"timestamp": now, "event": "reference_mode_changed", "brand_id": norm_brand, "reference_mode": mode},
+    )
+    return brand_data
+
+
+def ingest_user_references(
+    brand_id: str,
+    source_paths: list[str | Path],
+    *,
+    category: str | None = None,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Copy user-supplied reference files safely into references/user-supplied/<category>/."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_dir = resolve_brand_dir(root, norm_brand)
+    brand_file = brand_dir / "brand.json"
+    brand_data = read_json(brand_file)
+    if not brand_data:
+        raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
+    init_brand_tree(brand_dir)
+
+    ext_bucket = {
+        ".png": "images", ".jpg": "images", ".jpeg": "images", ".webp": "images", ".gif": "images", ".img": "images", ".svg": "images",
+        ".mp4": "videos", ".mov": "videos", ".webm": "videos", ".mkv": "videos", ".avi": "videos",
+        ".mp3": "audio", ".wav": "audio", ".m4a": "audio", ".ogg": "audio", ".aac": "audio",
+    }
+    saved: list[str] = []
+    for raw in source_paths:
+        src = Path(raw).expanduser().resolve()
+        if not src.exists() or not src.is_file():
+            raise FileNotFoundError(f"Reference file not found: {src}")
+        bucket = category if category in {"images", "videos", "audio", "competitors", "documents"} else ext_bucket.get(src.suffix.lower(), "documents")
+        dest_dir = brand_dir / "references" / "user-supplied" / bucket
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = resolve_safe_path(dest_dir, Path(src.name).name)
+        if src != dest.resolve():
+            shutil.copy2(src, dest)
+        rel = str(dest.relative_to(brand_dir)).replace("\\", "/")
+        saved.append(str(dest.resolve()))
+        ref_key = bucket if bucket in {"images", "videos", "audio", "competitors"} else "blogs"
+        refs = brand_data.setdefault("references", {}).setdefault(ref_key, [])
+        if rel not in refs:
+            refs.append(rel)
+
+    brand_data["updated_at"] = utc_now_iso()
+    _validate_or_raise("brand.schema.json", brand_data)
+    write_json_atomic(brand_file, brand_data)
+    update_brand_memory(
+        norm_brand,
+        workflow_event={"workflow": "user-references", "summary": f"Added {len(saved)} user-supplied reference file(s)"},
+        workspace_root=root,
+    )
+    return {"brand_id": norm_brand, "saved_files": saved, "user_supplied_root": str((brand_dir / "references" / "user-supplied").resolve())}
+
+
 def record_research_date(
     brand_id: str,
     research_key: str,
@@ -1015,6 +1121,15 @@ def main(argv: list[str] | None = None) -> int:
     p_mem.add_argument("--audience", default=None)
     p_mem.add_argument("--learning", default=None)
 
+    p_mode = sub.add_parser("set-mode", help="Set reference_mode ('auto' or 'user_references')")
+    p_mode.add_argument("--brand-id", required=True)
+    p_mode.add_argument("--mode", required=True, choices=["auto", "user_references"])
+
+    p_ing = sub.add_parser("ingest-refs", help="Ingest user-supplied reference files")
+    p_ing.add_argument("--brand-id", required=True)
+    p_ing.add_argument("--category", default=None, choices=["images", "videos", "audio", "competitors", "documents"])
+    p_ing.add_argument("--files", nargs="+", required=True)
+
     args = parser.parse_args(argv)
     if args.cmd == "init-workspace":
         root = init_workspace(args.workspace)
@@ -1113,6 +1228,10 @@ def main(argv: list[str] | None = None) -> int:
                 indent=2,
             )
         )
+    elif args.cmd == "set-mode":
+        print(json.dumps(set_brand_mode(args.brand_id, args.mode, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "ingest-refs":
+        print(json.dumps(ingest_user_references(args.brand_id, args.files, category=args.category, workspace_root=args.workspace), indent=2))
     return 0
 
 

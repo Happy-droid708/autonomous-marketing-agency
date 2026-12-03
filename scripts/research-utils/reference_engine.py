@@ -185,6 +185,7 @@ def build_reference_manifest(brand_id: str, workspace_root: str | Path | None = 
         "audio_campaign": brand_dir / "audio-campaign",
         "image_campaign": brand_dir / "image-campaign",
         "edited_videos": brand_dir / "edited-videos",
+        "user_supplied": brand_dir / "references" / "user-supplied",
     }
     indexed: dict[str, list[str]] = {}
     for key, folder in buckets.items():
@@ -260,6 +261,35 @@ def detect_missing_references(
             "target_output_file": str(intel_file),
         }
 
+    ref_mode = brand_data.get("reference_mode", "auto")
+    user_ref_dirs = [
+        brand_dir / "references" / "user-supplied",
+        brand_dir / "references" / "images",
+        brand_dir / "references" / "videos",
+        brand_dir / "references" / "audio",
+        brand_dir / "references" / "competitors",
+        brand_dir / "blogs" / "references",
+        brand_dir / "video-editing" / "references",
+        brand_dir / "video-editing" / "raw-stock",
+        brand_dir / "video-editing" / "real-assets",
+        brand_dir / "video-campaign" / "references",
+        brand_dir / "audio-campaign" / "references",
+        brand_dir / "image-campaign" / "references",
+    ]
+    user_supplied_files = sorted({
+        str(p.resolve())
+        for d in user_ref_dirs
+        if d.exists()
+        for p in d.rglob("*")
+        if p.is_file() and p.name.lower() != "readme.md"
+    })
+    if ref_mode == "user_references":
+        user_ref_status = "READY_WITH_USER_REFS" if user_supplied_files else "WAITING_FOR_USER_REFERENCES"
+        needs_auto = False
+    else:
+        user_ref_status = "AUTO_MODE"
+        needs_auto = bool(missing_items or stale_keys)
+
     manifest_path = (
         build_reference_manifest(norm_brand, workspace_root=root)
         if write_manifest
@@ -268,7 +298,12 @@ def detect_missing_references(
     return {
         "brand_id": norm_brand,
         "workflow": norm_wf,
-        "needs_auto_research": bool(missing_items or stale_keys),
+        "reference_mode": ref_mode,
+        "user_reference_status": user_ref_status,
+        "user_supplied_root": str((brand_dir / "references" / "user-supplied").resolve()),
+        "user_supplied_count": len(user_supplied_files),
+        "user_supplied_files": user_supplied_files,
+        "needs_auto_research": needs_auto,
         "missing_items": missing_items,
         "stale_keys": stale_keys,
         "existing_counts": existing_counts,
@@ -394,6 +429,7 @@ def prepare_workflow(
     new_brand_name: str | None = None,
     industry: str = "General",
     website_url: str = "",
+    reference_mode: str | None = None,
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
     """Universal workflow entry router supporting /brands -> <brand> -> /<wf> AND /<wf> -> /new-brand."""
@@ -407,6 +443,7 @@ def prepare_workflow(
             new_brand_name,
             industry,
             website_url=website_url,
+            reference_mode=reference_mode,
             workspace_root=root,
         )
         target_brand_id = brand_data["brand_id"]
@@ -414,6 +451,8 @@ def prepare_workflow(
     elif brand_id:
         target_brand_id = slugify(brand_id)
         wm.select_brand(target_brand_id, workspace_root=root)
+        if reference_mode:
+            wm.set_brand_mode(target_brand_id, reference_mode, workspace_root=root)
     else:
         active = wm.get_active_brand(workspace_root=root)
         if not active:
@@ -424,6 +463,8 @@ def prepare_workflow(
                 "available_brands": wm.list_brands(workspace_root=root)["brands"],
             }
         target_brand_id = active["brand_id"]
+        if reference_mode:
+            wm.set_brand_mode(target_brand_id, reference_mode, workspace_root=root)
 
     wm.ensure_brand_references(target_brand_id, workspace_root=root)
     ctx = wm.get_brand_context(target_brand_id, workspace_root=root)

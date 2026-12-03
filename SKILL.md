@@ -29,7 +29,10 @@ python "C:/Users/Happy/.gemini/config/skills/autonomous-marketing-agency/scripts
 
 ### Portable `/` Command Router & Unified CLI ([scripts/agency.py](./scripts/agency.py), [commands/](./commands))
 Use either the single unified CLI (`python scripts/agency.py ...`) or the interactive `/` workflows:
-- **Unified OS CLI:** `brands`, `new-brand`, `select-brand`, `workflow <name>`, `auto-refs`, `doctor`, `export-brief`, `dashboard`.
+- **Two Reference Operating Modes (per Brand):**
+  1. **`auto` (`Auto System`)** — Autonomous end-to-end research, `/auto-make-references`, keyword clustering, blogs, video edit plans & campaign execution.
+  2. **`user_references` (`My References`)** — You supply all visual, video, audio, competitor & document references (`brands/<id>/references/user-supplied/` or via dashboard upload); workflows build strictly from your supplied references without overriding them. Switch anytime via `agency.py set-mode --brand-id <id> --mode auto|user_references` or the sidebar toggle at `http://127.0.0.1:8765/`.
+- **Unified OS CLI:** `brands`, `new-brand`, `select-brand`, `set-mode`, `ingest-refs`, `workflow <name>`, `auto-refs`, `doctor`, `export-brief`, `dashboard`.
 - **Content & Video Modules:** [content_ops.py](./scripts/content_ops.py) (`lint`, `blog-brief`, `save-blog` with anti-AI-slop scoring & paired `.md`/`.txt` exports) and [precision_edit.py](./scripts/video_editor/precision_edit.py) (`discover`, `make-icon`, `build-plan`).
 
 Every workflow supports both **`/brands -> <Brand> -> /<workflow>`** AND **`/<workflow> -> /new-brand`**:

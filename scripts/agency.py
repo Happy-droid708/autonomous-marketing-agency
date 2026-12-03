@@ -127,9 +127,19 @@ def main(argv: list[str] | None = None) -> int:
     p_nb.add_argument("--name", required=True)
     p_nb.add_argument("--industry", default="General")
     p_nb.add_argument("--website", default="")
+    p_nb.add_argument("--mode", default="auto", choices=["auto", "user_references"])
 
     p_sel = sub.add_parser("select-brand", help="Switch persistent active brand")
     p_sel.add_argument("--brand-id", required=True)
+
+    p_mode = sub.add_parser("set-mode", help="Switch brand between 'auto' (autonomous) and 'user_references' (your own references)")
+    p_mode.add_argument("--brand-id", required=True)
+    p_mode.add_argument("--mode", required=True, choices=["auto", "user_references"])
+
+    p_ing = sub.add_parser("ingest-refs", help="Save user-supplied reference files into brands/<id>/references/user-supplied/")
+    p_ing.add_argument("--brand-id", required=True)
+    p_ing.add_argument("--category", default=None, choices=["images", "videos", "audio", "competitors", "documents"])
+    p_ing.add_argument("--files", nargs="+", required=True)
 
     p_wf = sub.add_parser("workflow", help="Prepare /campaign, /blog, /real-video-edit, /keyword, or /quora-answer")
     p_wf.add_argument("workflow_name")
@@ -137,6 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     p_wf.add_argument("--new-brand", default=None)
     p_wf.add_argument("--industry", default="General")
     p_wf.add_argument("--website", default="")
+    p_wf.add_argument("--mode", default=None, choices=["auto", "user_references"])
 
     p_ar = sub.add_parser("auto-refs", help="Detect reference gaps & initialize missing trees (/auto-make-references)")
     p_ar.add_argument("--brand-id", required=True)
@@ -159,12 +170,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "brands":
         print(json.dumps(wm.list_brands(workspace_root=args.workspace), indent=2))
     elif args.cmd == "new-brand":
-        res = re_eng.prepare_workflow("campaign", new_brand_name=args.name, industry=args.industry, website_url=args.website, workspace_root=args.workspace)
+        res = re_eng.prepare_workflow("campaign", new_brand_name=args.name, industry=args.industry, website_url=args.website, reference_mode=args.mode, workspace_root=args.workspace)
         print(json.dumps(res, indent=2))
     elif args.cmd == "select-brand":
         print(json.dumps(wm.select_brand(args.brand_id, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "set-mode":
+        print(json.dumps(wm.set_brand_mode(args.brand_id, args.mode, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "ingest-refs":
+        print(json.dumps(wm.ingest_user_references(args.brand_id, args.files, category=args.category, workspace_root=args.workspace), indent=2))
     elif args.cmd == "workflow":
-        print(json.dumps(re_eng.prepare_workflow(args.workflow_name, brand_id=args.brand_id, new_brand_name=args.new_brand, industry=args.industry, website_url=args.website, workspace_root=args.workspace), indent=2))
+        print(json.dumps(re_eng.prepare_workflow(args.workflow_name, brand_id=args.brand_id, new_brand_name=args.new_brand, industry=args.industry, website_url=args.website, reference_mode=args.mode, workspace_root=args.workspace), indent=2))
     elif args.cmd == "auto-refs":
         print(json.dumps(re_eng.detect_missing_references(args.brand_id, args.workflow, workspace_root=args.workspace), indent=2))
     elif args.cmd == "doctor":

@@ -222,6 +222,10 @@ python scripts/task_engine/engine.py --workspace "<ws>" cost-report --campaign-i
 python scripts/agency.py --workspace "<ws>" doctor --brand-id kismatio
 python scripts/agency.py --workspace "<ws>" export-brief --brand-id kismatio
 
+# Switch between Full Auto mode ('auto') and User-Supplied References mode ('user_references')
+python scripts/agency.py --workspace "<ws>" set-mode --brand-id kismatio --mode user_references
+python scripts/agency.py --workspace "<ws>" ingest-refs --brand-id kismatio --files ref1.png ref2.mp4
+
 # Lint humanized blog copy (anti-AI-slop + anti-fabrication) and save paired .md + .txt
 python scripts/content_ops.py --workspace "<ws>" blog-brief --brand-id kismatio
 python scripts/content_ops.py --workspace "<ws>" save-blog --brand-id kismatio --title "<Title>" --body-file draft.md

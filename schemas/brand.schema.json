@@ -14,6 +14,11 @@
     "industry": { "type": "string", "minLength": 1 },
     "sub_niche": { "type": "string" },
     "website_url": { "type": "string" },
+    "reference_mode": {
+      "type": "string",
+      "enum": ["auto", "user_references"],
+      "description": "auto = autonomous reference & campaign generation; user_references = strictly prioritize user-supplied references."
+    },
     "isolation_scope": {
       "type": "string",
       "description": "Unique namespace preventing cross-brand data mixing."

@@ -175,10 +175,14 @@ def evaluate_brand_workspace(brand_id: str, workspace_root: str | Path | None = 
             if not jf.with_suffix(".txt").exists():
                 parity_issues.append(f"Quora draft '{jf.name}' missing companion .txt export")
 
-    # Workflow reference readiness
+    # Workflow reference readiness (supports 'auto' vs 'user_references' dual modes)
     gaps = _load_ref_engine().detect_missing_references(norm_brand, "all", write_manifest=False, workspace_root=root)
+    ref_mode = gaps.get("reference_mode", brand.get("reference_mode", "auto"))
     missing_wf_count = len(gaps.get("missing_items", []))
-    ref_readiness_pct = max(0, round(((5 - missing_wf_count) / 5) * 100))
+    if ref_mode == "user_references":
+        ref_readiness_pct = 100 if gaps.get("user_supplied_count", 0) > 0 else 20
+    else:
+        ref_readiness_pct = max(0, round(((5 - missing_wf_count) / 5) * 100))
 
     dim_provenance = round(provenance_score * 100)
     dim_security = max(0, 100 - len(contamination_hits) * 40 - len(secret_hits) * 40 - len(fabricated_hits) * 30 - len(injection_hits) * 10)
@@ -199,7 +203,10 @@ def evaluate_brand_workspace(brand_id: str, workspace_root: str | Path | None = 
     grade = "A" if health_score >= 90 else "B" if health_score >= 78 else "C" if health_score >= 62 else "D"
 
     recommendations: list[str] = []
-    if missing_wf_count:
+    if ref_mode == "user_references":
+        if gaps.get("user_supplied_count", 0) == 0:
+            recommendations.append(f"My References Mode active: drop reference files into {gaps.get('user_supplied_root')}")
+    elif missing_wf_count:
         wfs = ", ".join(m["workflow"] for m in gaps["missing_items"])
         recommendations.append(f"Run /auto-make-references for missing workflow references: {wfs}")
     if schema_errors:

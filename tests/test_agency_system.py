@@ -814,6 +814,60 @@ class ProductionMarketingAgencyTests(unittest.TestCase):
         for req_id in ("blogs", "video-campaign", "audio-campaign", "image-campaign", "keywords", "edited-videos"):
             self.assertIn(req_id, section_ids)
 
+    def test_22_dual_mode_auto_vs_user_references(self) -> None:
+        import base64
+        import threading
+        import urllib.request
+
+        # Mode 1: auto (default) triggers needs_auto_research=True on fresh brand
+        auto_prep = re_eng.prepare_workflow("campaign", new_brand_name="Auto Brand", industry="Fashion", workspace_root=self.ws)
+        self.assertEqual(auto_prep["brand"]["reference_mode"], "auto")
+        self.assertTrue(auto_prep["reference_status"]["needs_auto_research"])
+
+        # Mode 2: user_references leaves research to user-supplied assets without overwriting
+        wm.create_brand("Manual Brand", "Skincare", reference_mode="user_references", workspace_root=self.ws)
+        user_prep = re_eng.prepare_workflow("campaign", brand_id="manual-brand", workspace_root=self.ws)
+        self.assertEqual(user_prep["reference_status"]["reference_mode"], "user_references")
+        self.assertFalse(user_prep["reference_status"]["needs_auto_research"])
+        self.assertEqual(user_prep["reference_status"]["user_reference_status"], "WAITING_FOR_USER_REFERENCES")
+
+        # Upload user reference via HTTP dashboard endpoint + switch mode via POST /api/brand/mode
+        srv = dash.ThreadingHTTPServer(("127.0.0.1", 0), dash.make_handler(self.ws))
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            def _post(route: str, body: dict) -> dict:
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}{route}",
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with opener.open(req, timeout=5) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+
+            mode_res = _post("/api/brand/mode", {"brand_id": "auto-brand", "mode": "user_references"})
+            self.assertEqual(mode_res["reference_mode"], "user_references")
+
+            up_res = _post(
+                "/api/references/upload",
+                {
+                    "brand_id": "manual-brand",
+                    "category": "images",
+                    "filename": "my-lookbook.png",
+                    "content_base64": base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 32).decode("ascii"),
+                },
+            )
+            self.assertTrue(Path(up_res["saved_path"]).exists())
+            ready = re_eng.detect_missing_references("manual-brand", "campaign", workspace_root=self.ws)
+            self.assertEqual(ready["user_reference_status"], "READY_WITH_USER_REFS")
+            self.assertGreaterEqual(ready["user_supplied_count"], 1)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
