@@ -799,6 +799,17 @@ class ProductionMarketingAgencyTests(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_21_dedicated_channel_sections_and_tree(self) -> None:
+        wm.create_brand("Gemtre", "Natural Gemstones", workspace_root=self.ws)
+        b_dir = self.ws / "brands" / "gemtre"
+        for sub in ("blogs", "video-campaign", "audio-campaign", "image-campaign", "keywords", "edited-videos"):
+            self.assertTrue((b_dir / sub).is_dir(), f"Missing dedicated folder: {sub}")
+
+        state = dash.build_dashboard_state(workspace_root=self.ws, brand_id="gemtre")
+        section_ids = [s["id"] for s in state["sections"]]
+        for req_id in ("blogs", "video-campaign", "audio-campaign", "image-campaign", "keywords", "edited-videos"):
+            self.assertIn(req_id, section_ids)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -419,21 +419,88 @@ def build_dashboard_state(
         "final_assets": sum(_count(c_dir / "final") for c_dir in camp_root.iterdir() if c_dir.is_dir()) if camp_root.exists() else 0,
     }
 
-    # Build complete local-path sections for EVERYTHING inside the brand & workspace
+    # Build complete local-path sections with dedicated sections for Blogs, Video Campaign,
+    # Audio Campaign, Image Campaign, Keywords, and Edited Videos.
+    camp_dirs = [d for d in sorted(camp_root.iterdir()) if d.is_dir()] if camp_root.exists() else []
+    flow_prompt_dirs = [c / "prompts" / "google-flow" for c in camp_dirs]
+    img_prompt_dirs = [c / "prompts" / "image-generation" for c in camp_dirs]
+    gen_asset_dirs = [c / "generated-assets" for c in camp_dirs]
+
     sections_spec = [
-        ("campaigns", "Campaigns, Prompts & Approved Assets", brand_dir / "campaigns", [brand_dir / "approved-assets", brand_dir / "campaigns"]),
-        ("blogs", "Blogs, Prompts & Editorial References", brand_dir / "blogs", [brand_dir / "blogs"]),
-        ("video", "Video Editing (Stock, Motion Icons, Audio, Captions)", brand_dir / "video-editing", [brand_dir / "video-editing"]),
-        ("references", "Brand References & Competitor Assets", brand_dir / "references", [brand_dir / "references"]),
-        ("quora", "Quora Questions, Drafts & Approved Answers", brand_dir / "quora-marketing", [brand_dir / "quora-marketing"]),
-        ("intel", "Competitors, Keywords, SEO & Meta Ads Intel", brand_dir / "intelligence", [brand_dir / "intelligence", brand_dir / "meta-ads-library"]),
-        ("memory", "Brand Config, Memory & History", brand_dir, [brand_dir / "brand.json", brand_dir / "memory", brand_dir / "history"]),
-        ("system", "Workspace Root & System Logs", root, [root / "system", root / "README.md", root / "open-dashboard.ps1"]),
+        (
+            "blogs",
+            "Blogs (Generated, Prompts & References)",
+            brand_dir / "blogs",
+            [brand_dir / "blogs"],
+        ),
+        (
+            "video-campaign",
+            "Video Campaign (Scripts, Flow Prompts & Video Ads)",
+            brand_dir / "video-campaign",
+            [brand_dir / "video-campaign", brand_dir / "references" / "videos", brand_dir / "meta-ads-library" / "video-ads", *flow_prompt_dirs],
+        ),
+        (
+            "audio-campaign",
+            "Audio Campaign (Voiceover, BGM, SFX & Sonic Refs)",
+            brand_dir / "audio-campaign",
+            [brand_dir / "audio-campaign", brand_dir / "video-editing" / "audio", brand_dir / "references" / "audio"],
+        ),
+        (
+            "image-campaign",
+            "Image Campaign (Approved Statics, Image Prompts & Visual Refs)",
+            brand_dir / "image-campaign",
+            [brand_dir / "image-campaign", brand_dir / "approved-assets", brand_dir / "references" / "images", brand_dir / "meta-ads-library" / "image-ads", *gen_asset_dirs, *img_prompt_dirs],
+        ),
+        (
+            "keywords",
+            "Keywords (Clusters, CSV/JSON & SEO Roadmaps)",
+            brand_dir / "intelligence" / "keywords",
+            [brand_dir / "intelligence" / "keywords", brand_dir / "keywords", brand_dir / "intelligence" / "seo-reports"],
+        ),
+        (
+            "edited-videos",
+            "Edited Videos (Reels/Shorts, Stock, Motion Icons & Captions)",
+            brand_dir / "edited-videos",
+            [
+                brand_dir / "edited-videos",
+                brand_dir / "video-editing" / "exports",
+                brand_dir / "video-editing" / "projects",
+                brand_dir / "video-editing" / "captions",
+                brand_dir / "video-editing" / "motion-graphics",
+                brand_dir / "video-editing" / "raw-stock",
+                brand_dir / "video-editing" / "real-assets",
+                brand_dir / "video-editing" / "references",
+            ],
+        ),
+        (
+            "quora",
+            "Quora Marketing (Discovered, Drafts & Approved)",
+            brand_dir / "quora-marketing",
+            [brand_dir / "quora-marketing"],
+        ),
+        (
+            "campaigns",
+            "Campaigns (Strategy, Briefs, Tasks & QA Reports)",
+            brand_dir / "campaigns",
+            [brand_dir / "campaigns"],
+        ),
+        (
+            "intel",
+            "Competitors & References (Market Intel & Ad Library)",
+            brand_dir / "references",
+            [brand_dir / "intelligence" / "competitors", brand_dir / "intelligence" / "markets", brand_dir / "meta-ads-library", brand_dir / "references"],
+        ),
+        (
+            "system",
+            "Brand Memory & System Logs (Config, Memory & Logs)",
+            brand_dir,
+            [brand_dir / "brand.json", brand_dir / "memory", brand_dir / "history", root / "system", root / "README.md", root / "open-dashboard.ps1"],
+        ),
     ]
 
     sections: list[dict[str, Any]] = []
     gallery_by_hash: dict[str, dict[str, Any]] = {}
-    total_files = 0
+    unique_paths: set[str] = set()
 
     def _file_sha256(path_str: str) -> str:
         h = hashlib.sha256()
@@ -444,7 +511,8 @@ def build_dashboard_state(
 
     for sid, title, folder_path, roots in sections_spec:
         files = _collect_files(root, roots)
-        total_files += len(files)
+        for f in files:
+            unique_paths.add(f["local_path"])
         sections.append({
             "id": sid,
             "title": title,
@@ -468,6 +536,7 @@ def build_dashboard_state(
                     elif f["local_path"] not in gallery_by_hash[chash]["locations"]:
                         gallery_by_hash[chash]["locations"].append(f["local_path"])
 
+    total_files = len(unique_paths)
     gallery: list[dict[str, Any]] = list(gallery_by_hash.values())
 
     # Real activity stream from execution.jsonl + workspace.jsonl + brand-memory.json
@@ -1161,7 +1230,7 @@ DASHBOARD_HTML = """<!doctype html>
     let sseConnected = false;
     let panelHashes = {};
     let activeTab = "all";
-    let openSections = new Set(["campaigns", "blogs", "video", "references"]);
+    let openSections = new Set(["blogs", "video-campaign", "audio-campaign", "image-campaign", "keywords", "edited-videos"]);
     let es = null;
     let baseElapsed = 0;
     let baseFetchTs = Date.now();
@@ -1300,10 +1369,12 @@ DASHBOARD_HTML = """<!doctype html>
     function renderSections(d, forceRender = false) {
       const q = (document.getElementById("fileFilter").value || "").trim().toLowerCase();
       const secs = d.sections || [];
-      const tabKey = JSON.stringify({ activeTab, ids: secs.map(s => s.id) });
+      const tabKey = JSON.stringify({ activeTab, counts: secs.map(s => [s.id, s.count]) });
       if (forceRender || panelHashes.secTabs !== tabKey) {
         panelHashes.secTabs = tabKey;
-        const tabItems = [{ id: "all", label: "All Sections" }].concat(secs.map(s => ({ id: s.id, label: s.title.split("(")[0].split(",")[0].trim() })));
+        const tabItems = [{ id: "all", label: "All Sections" }].concat(
+          secs.map(s => ({ id: s.id, label: `${s.title.split("(")[0].trim()} (${s.count || 0})` }))
+        );
         document.getElementById("secTabs").innerHTML = tabItems.map(t =>
           `<button class="tab-pill ${activeTab === t.id ? "active" : ""}" data-tab="${esc(t.id)}">${esc(t.label)}</button>`
         ).join("");

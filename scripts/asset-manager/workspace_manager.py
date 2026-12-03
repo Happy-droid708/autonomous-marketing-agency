@@ -73,6 +73,41 @@ BLOG_SUBDIRS = [
     "generated",
 ]
 
+VIDEO_CAMPAIGN_SUBDIRS = [
+    "references",
+    "scripts",
+    "prompts",
+    "exports",
+]
+
+AUDIO_CAMPAIGN_SUBDIRS = [
+    "references",
+    "scripts",
+    "voiceovers",
+    "bgm",
+    "exports",
+]
+
+IMAGE_CAMPAIGN_SUBDIRS = [
+    "references",
+    "prompts",
+    "generated",
+    "approved",
+]
+
+KEYWORD_SUBDIRS = [
+    "research",
+    "clusters",
+    "reports",
+]
+
+EDITED_VIDEOS_SUBDIRS = [
+    "instagram-reels",
+    "youtube-shorts",
+    "youtube-16x9",
+    "final",
+]
+
 VIDEO_EDITING_SUBDIRS = [
     "raw-stock",
     "real-assets",
@@ -148,6 +183,16 @@ def init_brand_tree(brand_dir: Path) -> list[str]:
         (brand_dir / "quora-marketing" / sub).mkdir(parents=True, exist_ok=True)
     for sub in BLOG_SUBDIRS:
         (brand_dir / "blogs" / sub).mkdir(parents=True, exist_ok=True)
+    for sub in VIDEO_CAMPAIGN_SUBDIRS:
+        (brand_dir / "video-campaign" / sub).mkdir(parents=True, exist_ok=True)
+    for sub in AUDIO_CAMPAIGN_SUBDIRS:
+        (brand_dir / "audio-campaign" / sub).mkdir(parents=True, exist_ok=True)
+    for sub in IMAGE_CAMPAIGN_SUBDIRS:
+        (brand_dir / "image-campaign" / sub).mkdir(parents=True, exist_ok=True)
+    for sub in KEYWORD_SUBDIRS:
+        (brand_dir / "keywords" / sub).mkdir(parents=True, exist_ok=True)
+    for sub in EDITED_VIDEOS_SUBDIRS:
+        (brand_dir / "edited-videos" / sub).mkdir(parents=True, exist_ok=True)
     for sub in VIDEO_EDITING_SUBDIRS:
         (brand_dir / "video-editing" / sub).mkdir(parents=True, exist_ok=True)
     db_path = brand_dir / "meta-ads-library" / "ad-intelligence-db.json"
@@ -201,6 +246,26 @@ def _write_reference_readmes(brand_dir: Path) -> list[str]:
             "- `captions/` — Time-coded `.srt` & safe-zone `.ass` subtitles\n"
             "- `projects/` — Edit plans & FFmpeg render scripts\n"
             "- `exports/` — Ready-to-post `instagram-reels/`, `youtube-shorts/`, `youtube-16x9/`\n"
+        ),
+        brand_dir / "video-campaign" / "README.md": (
+            f"# Video Campaign (`{brand_id}`)\n\n"
+            "Dedicated storage for video campaign briefs, scripts, Google Flow prompts, and rendered video ads.\n"
+        ),
+        brand_dir / "audio-campaign" / "README.md": (
+            f"# Audio Campaign (`{brand_id}`)\n\n"
+            "Dedicated storage for audio campaign scripts, voiceovers, BGM mixes, and sonic ad exports.\n"
+        ),
+        brand_dir / "image-campaign" / "README.md": (
+            f"# Image Campaign (`{brand_id}`)\n\n"
+            "Dedicated storage for image ad prompts, generated visuals, and approved campaign statics.\n"
+        ),
+        brand_dir / "keywords" / "README.md": (
+            f"# Keywords Workspace (`{brand_id}`)\n\n"
+            "Dedicated keyword research & SEO cluster space (synced with `intelligence/keywords/`).\n"
+        ),
+        brand_dir / "edited-videos" / "README.md": (
+            f"# Edited Videos (`{brand_id}`)\n\n"
+            "Final precision-edited Reels, YouTube Shorts, and 16:9 exports ready for publishing.\n"
         ),
     }
     for path, content in guides.items():
@@ -522,6 +587,10 @@ def add_brand_asset(
         "video-bgm": ("video-editing/audio/bgm", "video_bgm"),
         "video-sfx": ("video-editing/audio/sfx", "video_sfx"),
         "video-caption": ("video-editing/captions", "video_captions"),
+        "video-campaign": ("video-campaign/exports", "videos"),
+        "audio-campaign": ("audio-campaign/exports", "audio"),
+        "image-campaign": ("image-campaign/approved", "images"),
+        "edited-video": ("edited-videos/final", "videos"),
     }
     if asset_type not in valid_types:
         raise ValueError(f"Unsupported asset_type {asset_type!r}; choose from {sorted(valid_types)}")
@@ -891,6 +960,10 @@ def main(argv: list[str] | None = None) -> int:
             "video-bgm",
             "video-sfx",
             "video-caption",
+            "video-campaign",
+            "audio-campaign",
+            "image-campaign",
+            "edited-video",
         ],
     )
     p_asset.add_argument("--file", required=True)

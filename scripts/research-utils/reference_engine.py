@@ -181,6 +181,10 @@ def build_reference_manifest(brand_id: str, workspace_root: str | Path | None = 
         "keywords": brand_dir / "intelligence" / "keywords",
         "meta_ads": brand_dir / "meta-ads-library",
         "quora_questions": brand_dir / "quora-marketing" / "discovered-questions",
+        "video_campaign": brand_dir / "video-campaign",
+        "audio_campaign": brand_dir / "audio-campaign",
+        "image_campaign": brand_dir / "image-campaign",
+        "edited_videos": brand_dir / "edited-videos",
     }
     indexed: dict[str, list[str]] = {}
     for key, folder in buckets.items():
