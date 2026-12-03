@@ -602,22 +602,78 @@ def build_dashboard_state(
         {"name": "QA & Approval", "state": _stage_state({"quality", "approval"})},
     ]
 
+    all_collected_by_path: dict[str, dict[str, Any]] = {}
+    for sec in sections:
+        for f in sec["files"]:
+            all_collected_by_path.setdefault(f["local_path"], f)
+
+    def _task_related_files(t: dict[str, Any], out_info: dict[str, Any]) -> list[dict[str, Any]]:
+        matched: dict[str, dict[str, Any]] = {}
+        out_p = out_info.get("output_local_path")
+        if out_p:
+            p_obj = Path(out_p)
+            if p_obj.is_dir():
+                for f in _collect_files(root, [p_obj]):
+                    matched[f["local_path"]] = f
+            elif p_obj.is_file():
+                for f in _collect_files(root, [p_obj]):
+                    matched[f["local_path"]] = f
+        tid = (t.get("task_id") or "").lower()
+        phase = (t.get("phase") or "").lower()
+        svc = (t.get("service_key") or "").lower()
+        prefix_hints: list[Path] = []
+        if "market" in tid:
+            prefix_hints.extend([brand_dir / "intelligence" / "markets"])
+        if "competitor" in tid:
+            prefix_hints.extend([brand_dir / "intelligence" / "competitors", brand_dir / "references" / "competitors"])
+        if phase == "seo" or "keyword" in tid:
+            prefix_hints.extend([brand_dir / "intelligence" / "keywords", brand_dir / "intelligence" / "seo-reports", brand_dir / "keywords"])
+        if svc == "meta_ads" or "meta" in tid:
+            prefix_hints.extend([brand_dir / "meta-ads-library"])
+        if svc == "quora" or "quora" in tid or phase == "community":
+            prefix_hints.extend([brand_dir / "quora-marketing" / "approved-answers", brand_dir / "quora-marketing" / "answer-drafts"])
+        if phase == "creative" or "creative" in tid:
+            prefix_hints.extend([brand_dir / "approved-assets", *[c / "final" for c in camp_dirs], *[c / "prompts" for c in camp_dirs]])
+        if phase == "quality" or "qa" in tid:
+            prefix_hints.extend([c / "quality-reports" for c in camp_dirs])
+        for f in _collect_files(root, prefix_hints):
+            matched.setdefault(f["local_path"], f)
+        return list(matched.values())[:40]
+
+    raw_exec_rows = _read_jsonl_tail(exec_log, limit=120)
     formatted_tasks: list[dict[str, Any]] = []
     for t in all_tasks:
         out_info = _resolve_task_output(root, brand_dir, chosen_id, t.get("expected_output", ""))
+        tid = t.get("task_id")
+        rel_files = _task_related_files(t, out_info)
+        rel_act = [
+            {
+                "timestamp": r.get("timestamp", ""),
+                "event": r.get("event", ""),
+                "detail": " • ".join(str(v) for k, v in r.items() if k not in {"timestamp", "event", "task_id"} and v is not None),
+            }
+            for r in raw_exec_rows
+            if r.get("task_id") == tid
+        ]
         formatted_tasks.append({
-            "task_id": t.get("task_id"),
+            "task_id": tid,
+            "campaign_id": t.get("campaign_id"),
             "phase": t.get("phase"),
             "agent": t.get("assigned_agent"),
+            "service_key": t.get("service_key"),
+            "dependencies": t.get("dependencies") or [],
             "status": t.get("status"),
             "objective": t.get("objective"),
             "expected_output": t.get("expected_output"),
             "completion_evidence": t.get("completion_evidence"),
+            "created_at": t.get("created_at"),
             "started_at": t.get("started_at"),
             "updated_at": t.get("updated_at"),
             "completed_at": t.get("completed_at"),
             "elapsed_seconds": round(_task_elapsed(t), 1),
             "error": t.get("error_details"),
+            "related_files": rel_files,
+            "related_activity": list(reversed(rel_act)),
             **out_info,
         })
 
@@ -692,11 +748,10 @@ DASHBOARD_HTML = """<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Autonomous Marketing Agency — Live Localhost OS</title>
+  <title>Autonomous Marketing Agency — Single-Screen OS</title>
   <style>
     :root {
       --bg: #050812;
-      --bg-glow: #0b1121;
       --clay: #0e1526;
       --clay-hi: #131c31;
       --clay-well: #070c18;
@@ -710,251 +765,216 @@ DASHBOARD_HTML = """<!doctype html>
       --amber: #f59e0b;
       --red: #ef4444;
       --shadow-clay:
-        12px 16px 32px rgba(1, 3, 9, 0.78),
-        -4px -4px 16px rgba(32, 46, 84, 0.13),
+        10px 14px 28px rgba(1, 3, 9, 0.78),
+        -4px -4px 14px rgba(32, 46, 84, 0.12),
         inset 0 1px 0 rgba(255, 255, 255, 0.055),
-        inset -5px -6px 16px rgba(2, 4, 11, 0.72);
+        inset -4px -5px 14px rgba(2, 4, 11, 0.72);
       --shadow-clay-sm:
-        7px 9px 18px rgba(1, 3, 9, 0.68),
-        -2px -2px 10px rgba(32, 46, 84, 0.11),
+        6px 8px 16px rgba(1, 3, 9, 0.68),
+        -2px -2px 8px rgba(32, 46, 84, 0.1),
         inset 0 1px 0 rgba(255, 255, 255, 0.05),
         inset -3px -4px 10px rgba(2, 4, 11, 0.66);
       --shadow-inset:
-        inset 5px 5px 12px rgba(2, 4, 10, 0.84),
-        inset -3px -3px 8px rgba(36, 52, 92, 0.14);
+        inset 4px 4px 10px rgba(2, 4, 10, 0.84),
+        inset -2px -2px 7px rgba(36, 52, 92, 0.13);
       --shadow-btn:
-        4px 6px 12px rgba(1, 3, 9, 0.68),
+        4px 5px 10px rgba(1, 3, 9, 0.68),
         inset 0 1px 0 rgba(255, 255, 255, 0.065),
-        inset -2px -3px 7px rgba(2, 4, 10, 0.65);
+        inset -2px -3px 6px rgba(2, 4, 10, 0.65);
     }
     * { box-sizing: border-box; }
-    *::-webkit-scrollbar { width: 8px; height: 8px; }
+    *::-webkit-scrollbar { width: 7px; height: 7px; }
     *::-webkit-scrollbar-track { background: var(--clay-well); border-radius: 999px; }
-    *::-webkit-scrollbar-thumb { background: #1e2944; border-radius: 999px; }
+    *::-webkit-scrollbar-thumb { background: #1c2742; border-radius: 999px; }
     body {
       margin: 0;
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background:
-        radial-gradient(900px circle at 85% -10%, rgba(28, 43, 86, 0.34), transparent 60%),
-        radial-gradient(700px circle at 10% 110%, rgba(18, 28, 58, 0.28), transparent 55%),
+        radial-gradient(900px circle at 88% -8%, rgba(28, 43, 86, 0.34), transparent 60%),
+        radial-gradient(650px circle at 8% 108%, rgba(18, 28, 58, 0.28), transparent 55%),
         var(--bg);
       color: var(--text);
-      min-height: 100vh;
-      padding: 26px 20px 64px;
+      height: 100vh;
+      overflow: hidden;
       font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1180px; margin: 0 auto; }
-    .header {
-      background: linear-gradient(145deg, var(--clay-hi), var(--clay));
+    .shell {
+      display: flex;
+      height: 100vh;
+      gap: 14px;
+      padding: 14px;
+    }
+    .sidebar {
+      width: 305px;
+      flex-shrink: 0;
+      height: 100%;
+      background: linear-gradient(155deg, var(--clay-hi), var(--clay));
       border: 1px solid var(--border);
       border-radius: 24px;
       box-shadow: var(--shadow-clay);
-      padding: 18px 22px;
-      display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between;
-      margin-bottom: 18px;
-      animation: fadeUp .28s ease;
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+      gap: 12px;
+      position: relative;
+      z-index: 30;
     }
-    .brand-title { display: flex; align-items: center; gap: 15px; min-width: 0; flex: 1; }
-    .brand-avatar {
-      width: 46px; height: 46px; border-radius: 16px; flex-shrink: 0;
-      background: linear-gradient(145deg, #272112, #15192b);
-      border: 1px solid rgba(212,175,55,0.28);
-      box-shadow: var(--shadow-clay-sm);
-      display: flex; align-items: center; justify-content: center;
-      font-weight: 800; font-size: 18px; color: var(--gold-soft); letter-spacing: -0.02em;
+    .main-pane {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow: hidden;
     }
-    .live-badge {
-      display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600;
-      padding: 7px 12px; border-radius: 999px; background: var(--clay-well);
-      border: 1px solid rgba(34,197,94,0.24); color: #4ade80;
-      box-shadow: var(--shadow-inset);
-    }
-    .live-dot {
-      width: 8px; height: 8px; border-radius: 999px; background: var(--green);
-      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
-      animation: pulse 2s infinite;
+    @media (max-width: 960px) {
+      body { height: auto; overflow: auto; }
+      .shell { flex-direction: column; height: auto; }
+      .sidebar { width: 100%; height: auto; }
+      .main-pane { height: auto; overflow: visible; }
     }
     @keyframes pulse {
       0% { box-shadow: 0 0 0 0 rgba(34,197,94,0.65); }
-      70% { box-shadow: 0 0 0 9px rgba(34,197,94,0); }
+      70% { box-shadow: 0 0 0 8px rgba(34,197,94,0); }
       100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); }
     }
     @keyframes spin { to { transform: rotate(360deg); } }
-    @keyframes shimmer {
-      0% { background-position: -200% 0; }
-      100% { background-position: 200% 0; }
-    }
     @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(8px); }
+      from { opacity: 0; transform: translateY(5px); }
       to { opacity: 1; transform: translateY(0); }
     }
-    @keyframes flashBorder {
-      0% { box-shadow: 0 0 0 2px rgba(212,175,55,0.55), var(--shadow-clay); }
-      100% { box-shadow: var(--shadow-clay); }
-    }
-    h1 { font-size: 20px; margin: 0; font-weight: 700; letter-spacing: -0.02em; }
-    .sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .sub { font-size: 11.5px; color: var(--muted); }
     .mono-path {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px; color: #9fb0cc; word-break: break-all; margin-top: 3px;
-    }
-    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .header { position: relative; z-index: 30; }
-    input[type="search"] {
-      background: var(--clay-well); color: var(--text); border: 1px solid rgba(255,255,255,0.05);
-      box-shadow: var(--shadow-inset);
-      padding: 9px 13px; border-radius: 14px; font-size: 13px; outline: none;
-      min-width: 220px; transition: border-color .18s ease;
-    }
-    input[type="search"]:focus { border-color: rgba(212,175,55,0.45); }
-    /* Custom Dark Matte Clay Brand Dropdown */
-    .clay-dd { position: relative; min-width: 195px; }
-    .clay-dd-trigger {
-      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 9px 13px; border-radius: 15px; cursor: pointer;
-      background: linear-gradient(145deg, #141e36, #0d1425);
-      color: var(--text); border: 1px solid rgba(255,255,255,0.055);
-      box-shadow: var(--shadow-clay-sm); font-size: 13px; font-weight: 600;
-      transition: transform .16s ease, border-color .18s ease, box-shadow .18s ease;
-    }
-    .clay-dd-trigger:hover { transform: translateY(-1px); border-color: rgba(212,175,55,0.34); }
-    .clay-dd.open .clay-dd-trigger {
-      border-color: rgba(212,175,55,0.42);
-      box-shadow: var(--shadow-inset);
-    }
-    .clay-dd-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .clay-dd-dot {
-      width: 22px; height: 22px; border-radius: 8px; flex-shrink: 0;
-      background: linear-gradient(145deg, #272112, #161826);
-      border: 1px solid rgba(212,175,55,0.34); color: var(--gold-soft);
-      font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center;
-    }
-    .dd-chevron {
-      width: 16px; height: 16px; flex-shrink: 0; color: var(--muted);
-      transition: transform .24s cubic-bezier(.22,1,.36,1), color .18s ease;
-    }
-    .clay-dd.open .dd-chevron { transform: rotate(180deg); color: var(--gold-soft); }
-    .clay-dd-menu {
-      position: absolute; right: 0; top: calc(100% + 9px); min-width: 265px; max-width: 340px;
-      background: linear-gradient(145deg, #131d34, #0b1120);
-      border: 1px solid rgba(255,255,255,0.065); border-radius: 19px;
-      box-shadow: 0 22px 44px rgba(1,3,9,0.88), inset 0 1px 0 rgba(255,255,255,0.07), inset -4px -5px 12px rgba(2,4,10,0.72);
-      padding: 8px; z-index: 45;
-      opacity: 0; transform: translateY(-6px) scale(0.97); pointer-events: none;
-      transition: opacity .18s ease, transform .2s cubic-bezier(.22,1,.36,1);
-    }
-    .clay-dd.open .clay-dd-menu {
-      opacity: 1; transform: translateY(0) scale(1); pointer-events: auto;
-    }
-    .clay-dd-item {
-      width: 100%; text-align: left; border: 1px solid transparent; background: transparent;
-      color: var(--text); padding: 9px 11px; border-radius: 13px; cursor: pointer;
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      transition: background .15s ease, border-color .15s ease, transform .12s ease;
-    }
-    .clay-dd-item:hover { background: rgba(255,255,255,0.035); transform: translateX(2px); }
-    .clay-dd-item.active {
-      background: var(--clay-well); border-color: rgba(212,175,55,0.28);
-      box-shadow: var(--shadow-inset);
-    }
-    .clay-dd-check {
-      width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0;
-      background: var(--gold-soft); box-shadow: 0 0 8px rgba(212,175,55,0.55);
+      font-size: 11px; color: #9fb0cc; word-break: break-all;
     }
     .btn {
       background: linear-gradient(145deg, #162038, #0f172a);
-      color: var(--text); border: 1px solid var(--border);
-      box-shadow: var(--shadow-btn);
-      padding: 6px 11px; border-radius: 11px; font-size: 11.5px; font-weight: 500;
-      cursor: pointer; text-decoration: none;
-      display: inline-flex; align-items: center; gap: 5px;
-      transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+      color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-btn);
+      padding: 6px 10px; border-radius: 11px; font-size: 11px; font-weight: 500;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px;
+      transition: transform .15s ease, border-color .15s ease;
     }
-    .btn:hover { transform: translateY(-1px); border-color: rgba(212,175,55,0.35); }
+    .btn:hover { transform: translateY(-1px); border-color: rgba(212,175,55,0.36); }
     .btn:active { transform: translateY(1px) scale(0.98); box-shadow: var(--shadow-inset); }
     .btn-gold {
       background: linear-gradient(145deg, #272112, #161826);
-      border-color: rgba(212,175,55,0.34); color: var(--gold-soft);
+      border-color: rgba(212,175,55,0.35); color: var(--gold-soft);
     }
-    .progress-card {
-      background: linear-gradient(145deg, var(--clay-hi), var(--clay));
-      border: 1px solid var(--border); border-radius: 24px;
-      box-shadow: var(--shadow-clay);
-      padding: 20px 22px; margin-bottom: 18px; animation: fadeUp .32s ease;
+    input[type="search"] {
+      background: var(--clay-well); color: var(--text); border: 1px solid rgba(255,255,255,0.05);
+      box-shadow: var(--shadow-inset); padding: 7px 12px; border-radius: 12px; font-size: 12px;
+      outline: none; min-width: 190px;
     }
-    .progress-card.updated { animation: flashBorder 1s ease; }
-    .progress-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
-    .pct { font-size: 30px; font-weight: 800; color: var(--gold-soft); letter-spacing: -0.03em; }
-    .bar-bg {
-      height: 14px; border-radius: 999px; background: var(--clay-well);
-      box-shadow: var(--shadow-inset); padding: 3px; overflow: hidden;
+    input[type="search"]:focus { border-color: rgba(212,175,55,0.45); }
+
+    /* Custom Dark Matte Clay Brand Dropdown */
+    .clay-dd { position: relative; }
+    .clay-dd-trigger {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 9px;
+      padding: 9px 12px; border-radius: 15px; cursor: pointer;
+      background: linear-gradient(145deg, #141e36, #0d1425);
+      color: var(--text); border: 1px solid rgba(255,255,255,0.055);
+      box-shadow: var(--shadow-clay-sm); font-size: 13px; font-weight: 600;
+      transition: border-color .16s ease;
     }
+    .clay-dd-trigger:hover { border-color: rgba(212,175,55,0.35); }
+    .clay-dd.open .clay-dd-trigger { border-color: rgba(212,175,55,0.45); box-shadow: var(--shadow-inset); }
+    .clay-dd-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .clay-dd-dot {
+      width: 26px; height: 26px; border-radius: 9px; flex-shrink: 0;
+      background: linear-gradient(145deg, #272112, #161826);
+      border: 1px solid rgba(212,175,55,0.34); color: var(--gold-soft);
+      font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+    }
+    .dd-chevron { width: 16px; height: 16px; color: var(--muted); transition: transform .22s ease; flex-shrink: 0; }
+    .clay-dd.open .dd-chevron { transform: rotate(180deg); color: var(--gold-soft); }
+    .clay-dd-menu {
+      position: absolute; left: 0; right: 0; top: calc(100% + 8px);
+      background: linear-gradient(145deg, #131d34, #0b1120);
+      border: 1px solid rgba(255,255,255,0.065); border-radius: 17px;
+      box-shadow: 0 22px 44px rgba(1,3,9,0.9), inset 0 1px 0 rgba(255,255,255,0.07);
+      padding: 7px; z-index: 60;
+      opacity: 0; transform: translateY(-6px) scale(0.98); pointer-events: none;
+      transition: opacity .16s ease, transform .18s ease;
+    }
+    .clay-dd.open .clay-dd-menu { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    .clay-dd-item {
+      width: 100%; text-align: left; border: 1px solid transparent; background: transparent;
+      color: var(--text); padding: 8px 10px; border-radius: 12px; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .clay-dd-item:hover { background: rgba(255,255,255,0.035); }
+    .clay-dd-item.active { background: var(--clay-well); border-color: rgba(212,175,55,0.3); box-shadow: var(--shadow-inset); }
+    .clay-dd-check { width: 8px; height: 8px; border-radius: 999px; background: var(--gold-soft); }
+
+    .sb-stats {
+      background: var(--clay-well); border-radius: 16px; padding: 10px 12px;
+      box-shadow: var(--shadow-inset); border: 1px solid rgba(255,255,255,0.035);
+    }
+    .sb-top-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 7px; }
+    .live-badge {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; color: #4ade80;
+    }
+    .live-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--green); animation: pulse 2s infinite; }
+    .bar-bg { height: 9px; border-radius: 999px; background: #04070f; padding: 2px; overflow: hidden; }
     .bar-fill {
       height: 100%; border-radius: 999px; width: 0%;
       background: linear-gradient(90deg, #b89428, var(--gold-soft), var(--green));
-      background-size: 200% 100%;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 0 12px rgba(212,175,55,0.28);
-      animation: shimmer 3.5s linear infinite;
-      transition: width 0.55s cubic-bezier(.22,1,.36,1);
+      transition: width .45s ease;
     }
-    .stages {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin-top: 16px;
+    .sb-mini-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; text-align: center; font-size: 11px; }
+    .sb-mini b { display: block; font-size: 13px; }
+
+    .sb-nav {
+      flex: 1; min-height: 0; overflow-y: auto; padding-right: 3px;
+      display: flex; flex-direction: column; gap: 10px;
     }
-    .stage {
-      padding: 11px 14px; border-radius: 16px; border: 1px solid var(--border);
-      background: linear-gradient(145deg, #131c31, #0c1322);
-      box-shadow: var(--shadow-clay-sm);
-      display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500;
-      transition: transform .2s ease, border-color .2s ease;
+    .sb-group-title {
+      font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--muted); padding: 0 4px 4px;
     }
-    .stage:hover { transform: translateY(-2px); }
-    .stage.done { border-color: rgba(34,197,94,0.28); }
-    .stage.running { border-color: rgba(56,189,248,0.42); }
-    .stage.waiting { border-color: rgba(245,158,11,0.38); }
-    .stage.error { border-color: rgba(239,68,68,0.45); }
-    .s-icon { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-    .done .s-icon { background: var(--green); box-shadow: 0 0 8px rgba(34,197,94,0.45); }
-    .running .s-icon { border: 2px solid var(--blue); border-top-color: transparent; animation: spin 0.9s linear infinite; }
-    .waiting .s-icon { background: var(--amber); animation: pulse 1.8s infinite; }
-    .error .s-icon { background: var(--red); }
-    .pending .s-icon, .idle .s-icon { background: #3b4761; }
-    .kpis {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px;
+    .nav-item {
+      width: 100%; text-align: left; border: 1px solid rgba(255,255,255,0.035);
+      background: linear-gradient(145deg, #121a2f, #0b1120);
+      box-shadow: var(--shadow-clay-sm); color: var(--text);
+      padding: 9px 11px; border-radius: 13px; cursor: pointer; margin-bottom: 6px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      transition: transform .14s ease, border-color .14s ease;
     }
-    .kpi {
-      background: linear-gradient(145deg, var(--clay-hi), var(--clay));
-      border: 1px solid var(--border); border-radius: 20px;
-      box-shadow: var(--shadow-clay);
-      padding: 16px 18px; animation: fadeUp .36s ease;
-      transition: transform .2s ease;
+    .nav-item:hover { transform: translateX(2px); border-color: rgba(212,175,55,0.28); }
+    .nav-item.active {
+      background: var(--clay-well); box-shadow: var(--shadow-inset);
+      border-color: rgba(212,175,55,0.45);
     }
-    .kpi:hover { transform: translateY(-2px); }
-    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 500; }
-    .kpi-val { font-size: 27px; font-weight: 800; margin-top: 5px; letter-spacing: -0.02em; }
-    .kpi-note { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
-    .grid-2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; margin-bottom: 18px; }
-    @media (max-width: 840px) { .grid-2 { grid-template-columns: 1fr; } }
-    .panel {
+    .nav-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .nav-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nav-sub { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .st-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: #475569; }
+    .st-dot.COMPLETED, .st-dot.done { background: var(--green); box-shadow: 0 0 6px rgba(34,197,94,0.45); }
+    .st-dot.RUNNING, .st-dot.running { border: 2px solid var(--blue); border-top-color: transparent; background: transparent; animation: spin .9s linear infinite; }
+    .st-dot.WAITING_FOR_APPROVAL, .st-dot.waiting { background: var(--amber); animation: pulse 1.8s infinite; }
+    .st-dot.FAILED, .st-dot.error { background: var(--red); }
+    .st-dot.folder { background: var(--gold); opacity: 0.85; }
+    .cnt-pill {
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: rgba(255,255,255,0.05); color: #cbd5e1; flex-shrink: 0;
+    }
+
+    /* Right Single-Screen Workspace */
+    .clay-card {
       background: linear-gradient(145deg, var(--clay-hi), var(--clay));
       border: 1px solid var(--border); border-radius: 22px;
-      box-shadow: var(--shadow-clay);
-      padding: 18px 20px; animation: fadeUp .4s ease; margin-bottom: 18px;
+      box-shadow: var(--shadow-clay); padding: 15px 18px;
+      animation: fadeUp .22s ease;
     }
-    .panel h2 {
-      font-size: 12.5px; margin: 0 0 14px; color: var(--muted); text-transform: uppercase;
-      letter-spacing: 0.08em; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    .head-card {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; flex-shrink: 0;
     }
-    .row {
-      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-      padding: 11px 12px; margin-bottom: 8px; border-radius: 15px; font-size: 13px;
-      background: var(--clay-well); border: 1px solid rgba(255,255,255,0.03);
-      box-shadow: var(--shadow-inset);
-    }
-    .row:last-child { margin-bottom: 0; }
     .pill {
-      font-size: 10.5px; padding: 4px 10px; border-radius: 999px; font-weight: 700;
-      white-space: nowrap; letter-spacing: 0.02em;
+      font-size: 10.5px; padding: 4px 10px; border-radius: 999px; font-weight: 700; white-space: nowrap;
       box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 3px 8px rgba(0,0,0,0.45);
     }
     .pill.COMPLETED { background: rgba(22, 101, 52, 0.36); color: #4ade80; border: 1px solid rgba(34,197,94,0.28); }
@@ -962,264 +982,140 @@ DASHBOARD_HTML = """<!doctype html>
     .pill.WAITING_FOR_APPROVAL { background: rgba(120, 53, 15, 0.42); color: #fbbf24; border: 1px solid rgba(245,158,11,0.32); }
     .pill.FAILED { background: rgba(127, 29, 29, 0.42); color: #f87171; border: 1px solid rgba(239,68,68,0.34); }
     .pill.PENDING, .pill.REQUIRES_REVIEW { background: #141d33; color: #b7c3d8; border: 1px solid rgba(255,255,255,0.06); }
-    .prob {
-      padding: 12px 14px; border-radius: 15px; margin-bottom: 10px; font-size: 12.5px;
-      background: var(--clay-well); border-left: 3px solid var(--amber);
-      box-shadow: var(--shadow-inset);
+
+    .split-pane {
+      flex: 1; min-height: 0;
+      display: grid; grid-template-columns: 0.95fr 1.15fr; gap: 14px;
     }
-    .prob.error { border-left-color: var(--red); }
-    .prob.info { border-left-color: var(--blue); }
-    .prob-title { font-weight: 600; margin-bottom: 4px; }
-    .counts { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 12px; }
-    .chip {
-      font-size: 12px; padding: 7px 12px; border-radius: 13px;
-      background: linear-gradient(145deg, #131c31, #0c1322);
-      border: 1px solid var(--border); box-shadow: var(--shadow-clay-sm);
-    }
-    .chip b { color: var(--gold-soft); margin-right: 3px; }
-    .health-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 11px; margin-bottom: 12px; }
-    .dim-card {
-      padding: 11px 13px; border-radius: 15px; background: var(--clay-well);
-      border: 1px solid rgba(255,255,255,0.035); box-shadow: var(--shadow-inset);
-    }
-    .dim-top { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 7px; }
-    .dim-bar { height: 7px; border-radius: 999px; background: #04070f; overflow: hidden; }
-    .dim-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--gold), var(--green)); transition: width .45s ease; }
-    .grade-pill {
-      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 800;
-      background: linear-gradient(145deg, #272112, #161826); color: var(--gold-soft);
-      border: 1px solid rgba(212,175,55,0.34); box-shadow: var(--shadow-btn);
-    }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
-    .tab-pill {
-      padding: 6px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer;
-      background: var(--clay-well); color: var(--muted); border: 1px solid rgba(255,255,255,0.04);
-      box-shadow: var(--shadow-inset); transition: all .18s ease;
-    }
-    .tab-pill:hover { color: var(--text); }
-    .tab-pill.active {
-      background: linear-gradient(145deg, #272112, #161826); color: var(--gold-soft);
-      border-color: rgba(212,175,55,0.36); box-shadow: var(--shadow-btn);
-    }
-    .gallery {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 14px;
-    }
-    .media-card {
-      background: linear-gradient(145deg, #121b30, #0b1120);
-      border: 1px solid var(--border); border-radius: 18px; overflow: hidden;
-      box-shadow: var(--shadow-clay-sm);
-      display: flex; flex-direction: column; transition: transform .2s ease, border-color .2s ease;
-    }
-    .media-card:hover { transform: translateY(-3px); border-color: rgba(212,175,55,0.38); }
-    .media-thumb {
-      height: 128px; margin: 9px 9px 0; border-radius: 13px; background: var(--clay-well);
-      box-shadow: var(--shadow-inset);
-      display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer;
-    }
-    .media-thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .media-meta { padding: 10px 11px 11px; display: flex; flex-direction: column; gap: 6px; }
-    .sec-box {
-      border: 1px solid var(--border); border-radius: 18px; margin-bottom: 12px;
-      background: linear-gradient(145deg, #111a2e, #0b111f);
-      box-shadow: var(--shadow-clay-sm); overflow: hidden;
-      transition: border-color .2s ease, transform .2s ease;
-    }
-    .sec-box.is-open { border-color: rgba(212,175,55,0.18); }
-    .sec-head {
-      padding: 13px 16px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-      transition: background .16s ease;
-    }
-    .sec-head:hover { background: rgba(255,255,255,0.025); }
-    .chev-badge {
-      width: 28px; height: 28px; border-radius: 10px;
-      background: var(--clay-well); border: 1px solid rgba(255,255,255,0.05);
-      box-shadow: var(--shadow-inset); color: var(--muted);
-      display: inline-flex; align-items: center; justify-content: center;
-      transition: color .18s ease, border-color .18s ease;
-    }
-    .sec-box.is-open .chev-badge { color: var(--gold-soft); border-color: rgba(212,175,55,0.28); }
-    .chev-badge svg {
-      width: 14px; height: 14px;
-      transition: transform .25s cubic-bezier(.22,1,.36,1);
-    }
-    .sec-box.is-open .chev-badge svg { transform: rotate(180deg); }
-    @keyframes dropReveal {
-      from { opacity: 0; transform: translateY(-4px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    .sec-files {
-      padding: 8px 14px 12px; background: var(--clay-well); box-shadow: var(--shadow-inset);
-      border-top: 1px solid rgba(255,255,255,0.04);
-      animation: dropReveal .2s ease;
-    }
-    .file-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 4px;
-      border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 12.5px; flex-wrap: wrap;
-    }
-    .file-row:last-child { border-bottom: none; }
-    .file-left { min-width: 240px; flex: 1; }
-    .file-actions { display: flex; gap: 7px; align-items: center; flex-shrink: 0; }
-    .modal-bg {
-      position: fixed; inset: 0; background: rgba(3,5,12,0.86); backdrop-filter: blur(6px);
-      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 50;
-    }
-    .modal-bg.open { display: flex; }
-    .modal {
-      width: min(940px, 100%); max-height: 88vh;
+    @media (max-width: 960px) { .split-pane { grid-template-columns: 1fr; } }
+    .pane-col {
       background: linear-gradient(145deg, var(--clay-hi), var(--clay));
-      border: 1px solid rgba(255,255,255,0.06); border-radius: 24px;
-      box-shadow: 0 28px 60px rgba(0,0,0,0.85), inset 0 1px 0 rgba(255,255,255,0.06);
-      display: flex; flex-direction: column; overflow: hidden; animation: fadeUp .2s ease;
+      border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--shadow-clay);
+      padding: 15px 16px; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
     }
-    .modal-head {
-      padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex;
-      justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    .pane-scroll {
+      flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px;
     }
-    .modal-body {
-      padding: 18px 20px; overflow: auto; flex: 1; background: var(--clay-well);
-      box-shadow: var(--shadow-inset); margin: 14px; border-radius: 16px;
+    .col-title {
+      font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--muted); margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
     }
-    .modal-body pre {
-      margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.55;
+    .well-box {
+      background: var(--clay-well); border: 1px solid rgba(255,255,255,0.035);
+      box-shadow: var(--shadow-inset); border-radius: 15px; padding: 11px 13px; margin-bottom: 10px;
+    }
+    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .meta-tile {
+      background: var(--clay-well); border-radius: 13px; padding: 9px 11px;
+      box-shadow: var(--shadow-inset); border: 1px solid rgba(255,255,255,0.03);
+    }
+    .meta-tile .k { font-size: 10.5px; color: var(--muted); }
+    .meta-tile .v { font-size: 12.5px; font-weight: 600; margin-top: 2px; word-break: break-word; }
+
+    .f-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 9px;
+      padding: 9px 11px; border-radius: 13px; margin-bottom: 7px; cursor: pointer;
+      background: var(--clay-well); border: 1px solid rgba(255,255,255,0.035); box-shadow: var(--shadow-inset);
+      transition: border-color .14s ease;
+    }
+    .f-item:hover { border-color: rgba(212,175,55,0.3); }
+    .f-item.active { border-color: rgba(212,175,55,0.55); background: #0b1326; }
+    .f-thumb {
+      width: 40px; height: 40px; border-radius: 9px; background: #04070f; overflow: hidden;
+      flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--muted);
+    }
+    .f-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+    .preview-well {
+      flex: 1; min-height: 0; overflow: auto; background: var(--clay-well);
+      border-radius: 16px; box-shadow: var(--shadow-inset); padding: 14px;
+      border: 1px solid rgba(255,255,255,0.04);
+    }
+    .preview-well pre {
+      margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 12px; line-height: 1.55;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #dbe4f3;
     }
-    .modal-body img { max-width: 100%; max-height: 66vh; border-radius: 14px; display: block; margin: 0 auto; box-shadow: 0 12px 28px rgba(0,0,0,0.65); }
-    .toast {
-      position: fixed; bottom: 20px; right: 20px;
-      background: linear-gradient(145deg, #16223f, #0d152a);
-      border: 1px solid rgba(56,189,248,0.32); box-shadow: var(--shadow-clay-sm);
-      color: #e0f2fe; padding: 10px 15px; border-radius: 14px; font-size: 12px; opacity: 0; pointer-events: none;
-      transition: opacity .25s ease, transform .25s ease; transform: translateY(6px); z-index: 60;
+    .preview-well img {
+      max-width: 100%; max-height: 100%; border-radius: 12px; display: block; margin: 0 auto;
+      box-shadow: 0 12px 26px rgba(0,0,0,0.65);
     }
-    .toast.show { opacity: 1; transform: translateY(0); }
+
+    /* Overview single-screen compact grid */
+    .ov-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 3px; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
+    @media (max-width: 780px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    .kpi {
+      background: linear-gradient(145deg, var(--clay-hi), var(--clay));
+      border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-clay-sm); padding: 12px 14px;
+    }
+    .kpi-val { font-size: 22px; font-weight: 800; margin-top: 3px; }
+    .stages { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; }
+    @media (max-width: 780px) { .stages { grid-template-columns: repeat(2, 1fr); } }
+    .stage {
+      padding: 9px 11px; border-radius: 14px; background: var(--clay-well); box-shadow: var(--shadow-inset);
+      border: 1px solid rgba(255,255,255,0.04); display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600;
+    }
+    .health-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+    @media (max-width: 780px) { .health-grid { grid-template-columns: repeat(2, 1fr); } }
+    .dim-card {
+      padding: 9px 11px; border-radius: 13px; background: var(--clay-well); box-shadow: var(--shadow-inset);
+    }
+    .dim-top { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 5px; }
+    .dim-bar { height: 6px; border-radius: 999px; background: #04070f; overflow: hidden; }
+    .dim-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--gold), var(--green)); }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 11px; }
+    .media-card {
+      background: var(--clay-well); border: 1px solid rgba(255,255,255,0.04); border-radius: 15px;
+      box-shadow: var(--shadow-inset); padding: 7px; cursor: pointer;
+    }
+    .media-card:hover { border-color: rgba(212,175,55,0.4); }
+    .media-thumb { height: 96px; border-radius: 10px; overflow: hidden; background: #04070f; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; }
+    .media-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+    .prob { padding: 9px 12px; border-radius: 13px; margin-bottom: 7px; font-size: 12px; background: var(--clay-well); border-left: 3px solid var(--amber); box-shadow: var(--shadow-inset); }
+    .prob.error { border-left-color: var(--red); }
+    .prob.info { border-left-color: var(--blue); }
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: linear-gradient(145deg, #16223f, #0d152a);
+      border: 1px solid rgba(56,189,248,0.35); box-shadow: var(--shadow-clay-sm);
+      color: #e0f2fe; padding: 9px 14px; border-radius: 13px; font-size: 12px;
+      opacity: 0; pointer-events: none; transition: opacity .2s ease; z-index: 90;
+    }
+    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="header">
-      <div class="brand-title">
-        <div class="brand-avatar" id="brandAvatar">M</div>
-        <div style="min-width:0">
-          <h1 id="brandTitle">Marketing Agency OS</h1>
-          <div class="sub" id="wsSub">Connecting to workspace...</div>
-          <div class="mono-path" id="brandPathSub"></div>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="clay-dd" id="brandDropdown">
+        <button type="button" class="clay-dd-trigger" id="brandDdTrigger" aria-haspopup="listbox" aria-expanded="false">
+          <span class="clay-dd-left">
+            <span class="clay-dd-dot" id="brandDdDot">K</span>
+            <span id="brandDdLabel" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Loading...</span>
+          </span>
+          <svg class="dd-chevron" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+        </button>
+        <div class="clay-dd-menu" id="brandDdMenu" role="listbox"></div>
+      </div>
+
+      <div class="sb-stats">
+        <div class="sb-top-row">
+          <div class="live-badge"><div class="live-dot"></div><span id="liveText">LIVE SSE</span></div>
+          <span style="font-size:12px;font-weight:800;color:var(--gold-soft)" id="pctText">0%</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" id="barFill"></div></div>
+        <div class="sb-mini-grid">
+          <div class="sb-mini"><b style="color:var(--green)" id="sbDone">0</b><span class="sub">Done</span></div>
+          <div class="sb-mini"><b style="color:var(--blue)" id="sbRun">0</b><span class="sub">Run</span></div>
+          <div class="sb-mini"><b style="color:var(--amber)" id="sbProb">0</b><span class="sub">Alert</span></div>
+          <div class="sb-mini"><b style="color:var(--gold-soft)" id="sbTime">0s</b><span class="sub">Time</span></div>
         </div>
       </div>
-      <div class="controls">
-        <button class="btn js-copy" id="copyBrandBtn" data-path="">Copy Brand Path</button>
-        <div class="live-badge" id="liveBadge"><div class="live-dot"></div><span id="liveText">REAL-TIME SSE</span></div>
-        <div class="clay-dd" id="brandDropdown">
-          <button type="button" class="clay-dd-trigger" id="brandDdTrigger" aria-haspopup="listbox" aria-expanded="false">
-            <span class="clay-dd-left">
-              <span class="clay-dd-dot" id="brandDdDot">B</span>
-              <span id="brandDdLabel" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Select brand</span>
-            </span>
-            <svg class="dd-chevron" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
-          </button>
-          <div class="clay-dd-menu" id="brandDdMenu" role="listbox"></div>
-        </div>
-      </div>
-    </div>
 
-    <div class="progress-card" id="progressCard">
-      <div class="progress-top">
-        <div>
-          <div style="font-size:13px;color:var(--muted);font-weight:600">Overall Pipeline Progress (Live Disk State)</div>
-          <div class="sub" id="updatedSub">—</div>
-        </div>
-        <div class="pct" id="pctText">0%</div>
-      </div>
-      <div class="bar-bg"><div class="bar-fill" id="barFill"></div></div>
-      <div class="stages" id="stages"></div>
-    </div>
+      <div class="sb-nav" id="sbNav"></div>
+    </aside>
 
-    <div class="kpis">
-      <div class="kpi">
-        <div class="kpi-label">Done</div>
-        <div class="kpi-val" style="color:var(--green)" id="kDone">0</div>
-        <div class="kpi-note" id="kTotal">of 0 tasks</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Running / Approval</div>
-        <div class="kpi-val" style="color:var(--blue)" id="kRun">0</div>
-        <div class="kpi-note" id="kPend">0 pending</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Problems &amp; Notices</div>
-        <div class="kpi-val" style="color:var(--amber)" id="kProb">0</div>
-        <div class="kpi-note">Errors, QA &amp; env checks</div>
-      </div>
-      <div class="kpi">
-        <div class="kpi-label">Real Time &amp; ETA</div>
-        <div class="kpi-val" style="color:var(--gold-soft)" id="kTime">0s</div>
-        <div class="kpi-note" id="kEta">ETA: 0s remaining</div>
-      </div>
-    </div>
-
-    <div class="panel" id="healthPanel">
-      <h2>
-        <span>Brand Health &amp; Readiness Scorecard</span>
-        <div class="controls">
-          <span class="grade-pill" id="healthBadge">Score: —</span>
-          <button class="btn" id="detectRefsBtn">Run Gap Check</button>
-          <button class="btn btn-gold" id="exportBriefBtn">Export Brief</button>
-        </div>
-      </h2>
-      <div class="health-grid" id="healthGrid"></div>
-      <div class="sub" id="healthRecs"></div>
-    </div>
-
-    <div class="grid-2">
-      <div class="panel">
-        <h2><span>Tasks &amp; Local Outputs</span><span class="sub" id="taskCountNote"></span></h2>
-        <div id="taskList"></div>
-      </div>
-      <div class="panel">
-        <h2><span>Problems &amp; Output Summary</span><span class="sub" id="fileTotalNote"></span></h2>
-        <div id="probList"></div>
-        <div class="counts" id="countChips"></div>
-      </div>
-    </div>
-
-    <div class="panel" id="galleryPanel">
-      <h2><span>Visual &amp; Media Assets (Local Paths)</span><span class="sub" id="galleryCount"></span></h2>
-      <div class="gallery" id="galleryGrid"></div>
-    </div>
-
-    <div class="panel">
-      <h2>
-        <span>All Workspace &amp; Brand Files (Real Local Paths)</span>
-        <div class="controls">
-          <button class="btn" id="expandAllBtn">Expand All</button>
-          <button class="btn" id="collapseAllBtn">Collapse All</button>
-          <input id="fileFilter" type="search" placeholder="Filter local paths or filenames..." />
-        </div>
-      </h2>
-      <div class="tabs" id="secTabs"></div>
-      <div id="sectionsList"></div>
-    </div>
-
-    <div class="panel">
-      <h2><span>Real Execution &amp; Memory Log Stream</span><span class="sub">system/logs + brand-memory.json</span></h2>
-      <div id="activityList"></div>
-    </div>
-  </div>
-
-  <div class="modal-bg" id="modalBg">
-    <div class="modal">
-      <div class="modal-head">
-        <div>
-          <div style="font-weight:600;font-size:14px" id="modalTitle">Preview</div>
-          <div class="mono-path" id="modalPath"></div>
-        </div>
-        <div class="file-actions">
-          <button class="btn" id="modalCopyBtn">Copy Path</button>
-          <a class="btn btn-gold" id="modalRawLink" target="_blank" rel="noopener">Open Raw</a>
-          <button class="btn" id="modalCloseBtn">Close</button>
-        </div>
-      </div>
-      <div class="modal-body" id="modalBody"></div>
-    </div>
+    <main class="main-pane" id="mainPane"></main>
   </div>
   <div class="toast" id="toast"></div>
 
@@ -1228,37 +1124,19 @@ DASHBOARD_HTML = """<!doctype html>
     let lastPayload = null;
     let lastSig = "";
     let sseConnected = false;
-    let panelHashes = {};
-    let activeTab = "all";
-    let openSections = new Set(["blogs", "video-campaign", "audio-campaign", "image-campaign", "keywords", "edited-videos"]);
-    let es = null;
+    let selected = { type: "overview", id: "overview" };
+    let activePreviewPath = "";
+    let sectionSearch = "";
+    let sidebarHash = "";
+    let mainHash = "";
     let baseElapsed = 0;
     let baseFetchTs = Date.now();
     let hasRunningTask = false;
-    let previewRegistry = [];
+    let previewCache = {};
 
-    function setPanelIfChanged(elId, hashKey, rawData, renderFn) {
-      const nextHash = JSON.stringify(rawData);
-      if (panelHashes[hashKey] === nextHash) return false;
-      panelHashes[hashKey] = nextHash;
-      const el = document.getElementById(elId);
-      if (el) el.innerHTML = renderFn();
-      return true;
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     }
-
-    function regItem(item) {
-      const idx = previewRegistry.length;
-      previewRegistry.push(item);
-      return idx;
-    }
-    function filterByPath(p) {
-      activeTab = "all";
-      const inp = document.getElementById("fileFilter");
-      inp.value = p || "";
-      if (lastPayload) renderSections(lastPayload);
-      document.getElementById("sectionsList").scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-
     function fmtTime(sec) {
       sec = Math.max(0, Math.round(Number(sec || 0)));
       if (sec < 60) return sec + "s";
@@ -1272,9 +1150,6 @@ DASHBOARD_HTML = """<!doctype html>
       if (b < 1024) return b + " B";
       if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " KB";
       return (b / (1024 * 1024)).toFixed(2) + " MB";
-    }
-    function esc(s) {
-      return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
     }
     function showToast(msg) {
       const t = document.getElementById("toast");
@@ -1291,206 +1166,302 @@ DASHBOARD_HTML = """<!doctype html>
         showToast(p);
       }
     }
-    async function openPreview(title, localPath, viewerUrl, kind) {
-      document.getElementById("modalTitle").textContent = title || "Local File";
-      document.getElementById("modalPath").textContent = localPath || "";
-      document.getElementById("modalRawLink").href = viewerUrl || "#";
-      document.getElementById("modalCopyBtn").onclick = () => copyPath(localPath);
-      const body = document.getElementById("modalBody");
-      body.innerHTML = `<div class="sub">Loading ${esc(localPath)}...</div>`;
-      document.getElementById("modalBg").classList.add("open");
 
-      if (kind === "image") {
-        body.innerHTML = `<img src="${esc(viewerUrl)}" alt="${esc(title)}" />`;
-      } else if (kind === "video") {
-        body.innerHTML = `<video src="${esc(viewerUrl)}" controls autoplay style="width:100%;max-height:66vh;border-radius:12px"></video>`;
-      } else if (kind === "audio") {
-        body.innerHTML = `<audio src="${esc(viewerUrl)}" controls style="width:100%"></audio>`;
-      } else {
-        const res = await fetch(viewerUrl);
-        const txt = await res.text();
-        body.innerHTML = `<pre>${esc(txt)}</pre>`;
-      }
-    }
-    document.getElementById("modalCloseBtn").onclick = () => document.getElementById("modalBg").classList.remove("open");
-    document.getElementById("modalBg").onclick = (e) => {
-      if (e.target.id === "modalBg") document.getElementById("modalBg").classList.remove("open");
-    };
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") document.getElementById("modalBg").classList.remove("open");
-    });
+    async function loadInlinePreview(fileObj) {
+      const box = document.getElementById("inlinePreviewBox");
+      const metaTitle = document.getElementById("pvTitle");
+      const metaPath = document.getElementById("pvPath");
+      const openBtn = document.getElementById("pvOpenBtn");
+      const copyBtn = document.getElementById("pvCopyBtn");
+      if (!box) return;
 
-    function buildSecFilesHtml(sec, matched) {
-      return matched.length
-        ? matched.map(f => {
-            const idx = regItem({ title: f.name, localPath: f.local_path, viewerUrl: f.viewer_url, kind: f.kind });
-            return `
-          <div class="file-row">
-            <div class="file-left">
-              <div style="font-weight:500">${esc(f.name)}</div>
-              <div class="mono-path">${esc(f.local_path)}</div>
-              <div class="sub">${esc(f.kind)} • ${fmtBytes(f.size_bytes)} • ${esc(f.modified_at)}</div>
-            </div>
-            <div class="file-actions">
-              <button class="btn btn-gold js-preview" data-idx="${idx}">Preview</button>
-              <a class="btn" href="${esc(f.viewer_url)}" target="_blank" rel="noopener">Open</a>
-              <button class="btn js-copy" data-path="${esc(f.local_path)}">Copy Path</button>
-            </div>
-          </div>`;
-          }).join("")
-        : `<div class="sub" style="padding:6px 0">No matching files in this folder.</div>`;
-    }
-
-    function toggleSingleSection(secId) {
-      if (!lastPayload) return;
-      const sec = (lastPayload.sections || []).find(s => s.id === secId);
-      const box = document.querySelector(`.sec-box[data-sec-box="${CSS.escape(secId)}"]`);
-      if (!sec || !box) return;
-      const q = (document.getElementById("fileFilter").value || "").trim().toLowerCase();
-      const matched = q ? (sec.files || []).filter(f => (f.local_path + " " + f.name).toLowerCase().includes(q)) : (sec.files || []);
-      const willOpen = !openSections.has(secId);
-      if (willOpen) {
-        openSections.add(secId);
-        box.classList.add("is-open");
-        if (!box.querySelector(".sec-files")) {
-          const div = document.createElement("div");
-          div.className = "sec-files";
-          div.innerHTML = buildSecFilesHtml(sec, matched);
-          box.appendChild(div);
-        }
-      } else {
-        openSections.delete(secId);
-        box.classList.remove("is-open");
-        const oldFiles = box.querySelector(".sec-files");
-        if (oldFiles) oldFiles.remove();
-      }
-    }
-
-    function renderSections(d, forceRender = false) {
-      const q = (document.getElementById("fileFilter").value || "").trim().toLowerCase();
-      const secs = d.sections || [];
-      const tabKey = JSON.stringify({ activeTab, counts: secs.map(s => [s.id, s.count]) });
-      if (forceRender || panelHashes.secTabs !== tabKey) {
-        panelHashes.secTabs = tabKey;
-        const tabItems = [{ id: "all", label: "All Sections" }].concat(
-          secs.map(s => ({ id: s.id, label: `${s.title.split("(")[0].trim()} (${s.count || 0})` }))
-        );
-        document.getElementById("secTabs").innerHTML = tabItems.map(t =>
-          `<button class="tab-pill ${activeTab === t.id ? "active" : ""}" data-tab="${esc(t.id)}">${esc(t.label)}</button>`
-        ).join("");
-        document.querySelectorAll(".tab-pill").forEach(btn => {
-          btn.onclick = () => {
-            activeTab = btn.getAttribute("data-tab");
-            if (activeTab !== "all") openSections.add(activeTab);
-            if (lastPayload) renderSections(lastPayload, true);
-          };
-        });
-      }
-
-      const secKey = JSON.stringify({ q, activeTab, open: Array.from(openSections).sort(), secs });
-      if (!forceRender && panelHashes.sections === secKey) return;
-      panelHashes.sections = secKey;
-
-      const visibleSecs = activeTab === "all" ? secs : secs.filter(s => s.id === activeTab);
-      const html = visibleSecs.map(sec => {
-        const matched = q
-          ? (sec.files || []).filter(f => (f.local_path + " " + f.name).toLowerCase().includes(q))
-          : (sec.files || []);
-        const isOpen = (activeTab !== "all") || (q ? matched.length > 0 : openSections.has(sec.id));
-        return `
-          <div class="sec-box ${isOpen ? "is-open" : ""}" data-sec-box="${esc(sec.id)}">
-            <div class="sec-head" data-sec="${esc(sec.id)}">
-              <div>
-                <div style="font-weight:600;font-size:13.5px">${esc(sec.title)} <span class="pill PENDING" style="margin-left:6px">${matched.length}</span></div>
-                <div class="mono-path">${esc(sec.local_path)}</div>
-              </div>
-              <div class="file-actions">
-                <button class="btn js-copy" data-path="${esc(sec.local_path)}">Copy Folder Path</button>
-                <span class="chev-badge" aria-hidden="true">
-                  <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
-                </span>
-              </div>
-            </div>
-            ${isOpen ? `<div class="sec-files">${buildSecFilesHtml(sec, matched)}</div>` : ""}
-          </div>`;
-      }).join("");
-      document.getElementById("sectionsList").innerHTML = html;
-      document.querySelectorAll(".sec-head").forEach(el => {
-        el.onclick = (e) => {
-          if (e.target.closest(".js-copy")) return;
-          toggleSingleSection(el.getAttribute("data-sec"));
-        };
-      });
-    }
-
-    function applyState(d, flash = false) {
-      if (d.signature && d.signature === lastSig && lastPayload && lastPayload.brand && d.brand && lastPayload.brand.brand_id === d.brand.brand_id) {
-        document.getElementById("updatedSub").textContent = "Live disk sync: " + (d.generated_at || "") + " • Workspace: " + (d.workspace || "");
+      if (!fileObj || !fileObj.viewer_url) {
+        if (metaTitle) metaTitle.textContent = "No File Selected";
+        if (metaPath) metaPath.textContent = fileObj ? (fileObj.local_path || "") : "Pick any file on the left to inspect it on this screen.";
+        if (openBtn) openBtn.style.display = "none";
+        if (copyBtn) copyBtn.style.display = fileObj && fileObj.local_path ? "inline-flex" : "none";
+        if (copyBtn && fileObj && fileObj.local_path) copyBtn.setAttribute("data-path", fileObj.local_path);
+        box.innerHTML = `<div class="sub">No previewable file yet. Create or drop assets into this local folder.</div>`;
         return;
       }
-      lastSig = d.signature || "";
-      lastPayload = d;
-      if (d.brand) {
-        currentBrand = d.brand.brand_id;
-        document.getElementById("brandAvatar").textContent = (d.brand.brand_name || "M").slice(0, 1).toUpperCase();
-        document.getElementById("brandTitle").textContent = d.brand.brand_name + " — Marketing OS";
-        document.getElementById("wsSub").textContent = (d.brand.industry || "Brand Workspace") + (d.brand.website_url ? (" • " + d.brand.website_url) : "");
-        document.getElementById("brandPathSub").innerHTML = `Local Brand Path: <b>${esc(d.brand.local_path)}</b>`;
-        document.getElementById("copyBrandBtn").setAttribute("data-path", d.brand.local_path || "");
+
+      activePreviewPath = fileObj.local_path;
+      document.querySelectorAll(".f-item").forEach(el => {
+        el.classList.toggle("active", el.getAttribute("data-path") === activePreviewPath);
+      });
+
+      if (metaTitle) metaTitle.textContent = fileObj.name || "Output Preview";
+      if (metaPath) metaPath.textContent = fileObj.local_path || "";
+      if (openBtn) { openBtn.style.display = "inline-flex"; openBtn.href = fileObj.viewer_url; }
+      if (copyBtn) { copyBtn.style.display = "inline-flex"; copyBtn.setAttribute("data-path", fileObj.local_path || ""); }
+
+      if (fileObj.kind === "image") {
+        box.innerHTML = `<img src="${esc(fileObj.viewer_url)}" alt="${esc(fileObj.name)}" />`;
+      } else if (fileObj.kind === "video") {
+        box.innerHTML = `<video src="${esc(fileObj.viewer_url)}" controls style="width:100%;max-height:100%;border-radius:12px"></video>`;
+      } else if (fileObj.kind === "audio") {
+        box.innerHTML = `<audio src="${esc(fileObj.viewer_url)}" controls style="width:100%;margin-top:20px"></audio>`;
       } else {
-        document.getElementById("wsSub").textContent = d.workspace || "";
-        document.getElementById("copyBrandBtn").setAttribute("data-path", d.workspace || "");
+        if (previewCache[fileObj.viewer_url] !== undefined) {
+          box.innerHTML = `<pre>${esc(previewCache[fileObj.viewer_url])}</pre>`;
+          return;
+        }
+        box.innerHTML = `<div class="sub">Loading ${esc(fileObj.local_path)}...</div>`;
+        try {
+          const res = await fetch(fileObj.viewer_url);
+          const txt = await res.text();
+          previewCache[fileObj.viewer_url] = txt;
+          if (activePreviewPath === fileObj.local_path) {
+            box.innerHTML = `<pre>${esc(txt)}</pre>`;
+          }
+        } catch {
+          box.innerHTML = `<div class="sub">Failed to load local file.</div>`;
+        }
       }
+    }
 
-      const brands = d.brands || [];
-      const activeBrandObj = brands.find(b => b.brand_id === currentBrand) || d.brand;
-      document.getElementById("brandDdDot").textContent = ((activeBrandObj && activeBrandObj.brand_name) || "B").slice(0, 1).toUpperCase();
-      document.getElementById("brandDdLabel").textContent = (activeBrandObj && activeBrandObj.brand_name) || "No brands";
-      setPanelIfChanged("brandDdMenu", "brands", { currentBrand, brands }, () =>
-        brands.length
-          ? brands.map(b => {
-              const isSel = b.brand_id === currentBrand;
-              return `
-              <button type="button" class="clay-dd-item ${isSel ? "active" : ""}" role="option" aria-selected="${isSel}" data-brand="${esc(b.brand_id)}">
-                <div style="min-width:0;flex:1">
-                  <div style="font-weight:600;font-size:13px">${esc(b.brand_name)}</div>
-                  <div class="mono-path" style="font-size:10px;margin-top:2px">${esc(b.local_path)}</div>
+    function renderSidebar(d) {
+      const tasks = d.tasks || [];
+      const secs = d.sections || [];
+      const nextHash = JSON.stringify({
+        selected,
+        tasks: tasks.map(t => [t.task_id, t.status, t.elapsed_seconds]),
+        secs: secs.map(s => [s.id, s.count]),
+      });
+      if (sidebarHash === nextHash) return;
+      sidebarHash = nextHash;
+
+      const isOv = selected.type === "overview";
+      const h = d.health || {};
+      const taskItems = tasks.map(t => {
+        const isAct = selected.type === "task" && selected.id === t.task_id;
+        return `
+          <button type="button" class="nav-item ${isAct ? "active" : ""}" data-sel-type="task" data-sel-id="${esc(t.task_id)}">
+            <div class="nav-left">
+              <span class="st-dot ${esc(t.status)}"></span>
+              <div style="min-width:0">
+                <div class="nav-title">${esc(t.objective || t.task_id)}</div>
+                <div class="nav-sub">${esc(t.task_id)} • ${esc(t.status)}</div>
+              </div>
+            </div>
+            <span class="cnt-pill">${(t.related_files || []).length}</span>
+          </button>`;
+      }).join("");
+
+      const secItems = secs.map(s => {
+        const isAct = selected.type === "section" && selected.id === s.id;
+        const shortName = s.title.split("(")[0].trim();
+        return `
+          <button type="button" class="nav-item ${isAct ? "active" : ""}" data-sel-type="section" data-sel-id="${esc(s.id)}">
+            <div class="nav-left">
+              <span class="st-dot folder"></span>
+              <div style="min-width:0">
+                <div class="nav-title">${esc(shortName)}</div>
+                <div class="nav-sub">${esc(s.local_path)}</div>
+              </div>
+            </div>
+            <span class="cnt-pill">${s.count || 0}</span>
+          </button>`;
+      }).join("");
+
+      document.getElementById("sbNav").innerHTML = `
+        <div>
+          <div class="sb-group-title">Workspace</div>
+          <button type="button" class="nav-item ${isOv ? "active" : ""}" data-sel-type="overview" data-sel-id="overview">
+            <div class="nav-left">
+              <span class="st-dot done"></span>
+              <div style="min-width:0">
+                <div class="nav-title">Overview &amp; Readiness</div>
+                <div class="nav-sub">Health ${h.health_score ?? "—"}/100 • ${(d.summary || {}).total_files || 0} files</div>
+              </div>
+            </div>
+            <span class="cnt-pill">OS</span>
+          </button>
+        </div>
+        <div>
+          <div class="sb-group-title">Campaign Tasks (${tasks.length})</div>
+          ${taskItems || `<div class="sub" style="padding:4px">No campaign tasks yet.</div>`}
+        </div>
+        <div>
+          <div class="sb-group-title">Dedicated Sections (${secs.length})</div>
+          ${secItems}
+        </div>`;
+    }
+
+    function renderMain(d, force = false) {
+      const nextHash = JSON.stringify({ selected, sectionSearch, sig: d.signature, brand: d.brand && d.brand.brand_id });
+      if (!force && mainHash === nextHash) return;
+      mainHash = nextHash;
+
+      const pane = document.getElementById("mainPane");
+
+      if (selected.type === "task") {
+        const t = (d.tasks || []).find(x => x.task_id === selected.id) || (d.tasks || [])[0];
+        if (!t) {
+          selected = { type: "overview", id: "overview" };
+          return renderMain(d, true);
+        }
+        const files = t.related_files || [];
+        const chosenFile = files.find(f => f.local_path === activePreviewPath) || files[0] || (t.output_viewer_url ? {
+          name: (t.output_local_path || "").split(/[\\\\/]/).pop(),
+          local_path: t.output_local_path,
+          viewer_url: t.output_viewer_url,
+          kind: "text",
+        } : null);
+
+        pane.innerHTML = `
+          <div class="clay-card head-card">
+            <div style="min-width:0;flex:1">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <h1 style="margin:0;font-size:18px">${esc(t.objective || t.task_id)}</h1>
+                <span class="pill ${esc(t.status)}">${esc(t.status)}</span>
+              </div>
+              <div class="mono-path" style="margin-top:4px">${esc(t.output_local_path || t.expected_output || "")}</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${t.output_local_path ? `<button class="btn js-copy" data-path="${esc(t.output_local_path)}">Copy Output Path</button>` : ""}
+              <button class="btn btn-gold" data-sel-type="overview" data-sel-id="overview">Back to Overview</button>
+            </div>
+          </div>
+
+          <div class="split-pane">
+            <div class="pane-col">
+              <div class="col-title"><span>Task Details &amp; Produced Files</span><span>${files.length} files</span></div>
+              <div class="pane-scroll">
+                <div class="meta-grid">
+                  <div class="meta-tile"><div class="k">Task ID</div><div class="v">${esc(t.task_id)}</div></div>
+                  <div class="meta-tile"><div class="k">Assigned Agent</div><div class="v">${esc(t.agent)}</div></div>
+                  <div class="meta-tile"><div class="k">Phase</div><div class="v">${esc(t.phase)}</div></div>
+                  <div class="meta-tile"><div class="k">Elapsed Time</div><div class="v" style="color:var(--gold-soft)">${fmtTime(t.elapsed_seconds)}</div></div>
+                  <div class="meta-tile"><div class="k">Started / Updated</div><div class="v">${esc(t.started_at || t.updated_at || "—")}</div></div>
+                  <div class="meta-tile"><div class="k">Completed At</div><div class="v">${esc(t.completed_at || "In progress / pending")}</div></div>
                 </div>
-                ${isSel ? `<span class="clay-dd-check"></span>` : ""}
-              </button>`;
-            }).join("")
-          : `<div class="sub" style="padding:8px 10px">No brands created yet</div>`
-      );
 
-      const s = d.summary || {};
-      baseElapsed = Number(s.elapsed_seconds || 0);
-      baseFetchTs = Date.now();
-      hasRunningTask = Number(s.running || 0) > 0;
+                ${t.error ? `<div class="prob error"><div style="font-weight:700">Task Error / Blocker</div><div>${esc(t.error)}</div></div>` : ""}
 
-      document.getElementById("pctText").textContent = (s.progress_pct || 0) + "%";
-      document.getElementById("barFill").style.width = (s.progress_pct || 0) + "%";
-      document.getElementById("updatedSub").textContent = "Live disk sync: " + (d.generated_at || "") + " • Workspace: " + (d.workspace || "");
-      if (flash && panelHashes._flashedSig && panelHashes._flashedSig !== lastSig) {
-        const pc = document.getElementById("progressCard");
-        pc.classList.remove("updated");
-        void pc.offsetWidth;
-        pc.classList.add("updated");
+                <div class="well-box">
+                  <div class="sub" style="font-weight:700;margin-bottom:3px">Completion Evidence &amp; Dependencies</div>
+                  <div style="font-size:12.5px">${esc(t.completion_evidence || "Awaiting completion evidence")}</div>
+                  <div class="sub" style="margin-top:5px">Dependencies: ${esc((t.dependencies || []).join(", ") || "None")}</div>
+                </div>
+
+                <div class="col-title" style="margin-top:10px"><span>Related Local Files (Click to Preview)</span></div>
+                ${files.length
+                  ? files.map(f => `
+                    <div class="f-item ${chosenFile && f.local_path === chosenFile.local_path ? "active" : ""}" data-preview-path="${esc(f.local_path)}">
+                      <div class="f-thumb">${f.kind === "image" ? `<img src="${esc(f.viewer_url)}" alt="${esc(f.name)}" loading="lazy" />` : esc(f.kind)}</div>
+                      <div style="min-width:0;flex:1">
+                        <div style="font-size:12px;font-weight:600">${esc(f.name)}</div>
+                        <div class="mono-path" style="font-size:10px">${esc(f.local_path)}</div>
+                        <div class="sub">${fmtBytes(f.size_bytes)} • ${esc(f.modified_at)}</div>
+                      </div>
+                      <button class="btn js-copy" data-path="${esc(f.local_path)}">Copy</button>
+                    </div>`).join("")
+                  : `<div class="well-box sub">No local output files detected yet for this task.</div>`}
+
+                <div class="col-title" style="margin-top:10px"><span>Task Event History</span><span>${(t.related_activity || []).length}</span></div>
+                ${(t.related_activity || []).length
+                  ? t.related_activity.map(a => `
+                    <div class="well-box" style="padding:8px 11px;margin-bottom:6px">
+                      <div style="font-size:12px"><b>${esc(a.event)}</b> <span class="sub">• ${esc(a.timestamp)}</span></div>
+                      <div class="sub">${esc(a.detail)}</div>
+                    </div>`).join("")
+                  : `<div class="sub">No events recorded for this task ID yet.</div>`}
+              </div>
+            </div>
+
+            <div class="pane-col">
+              <div class="col-title">
+                <span id="pvTitle">Output Preview</span>
+                <div style="display:flex;gap:6px">
+                  <button class="btn js-copy" id="pvCopyBtn" data-path="">Copy Path</button>
+                  <a class="btn btn-gold" id="pvOpenBtn" target="_blank" rel="noopener">Open Raw</a>
+                </div>
+              </div>
+              <div class="mono-path" id="pvPath" style="margin-bottom:8px"></div>
+              <div class="preview-well" id="inlinePreviewBox"></div>
+            </div>
+          </div>`;
+
+        window.__CURRENT_FILES = files;
+        loadInlinePreview(chosenFile || { local_path: t.output_local_path || "" });
+        return;
       }
-      panelHashes._flashedSig = lastSig;
 
-      document.getElementById("kDone").textContent = s.done || 0;
-      document.getElementById("kTotal").textContent = "of " + (s.total_tasks || 0) + " tasks";
-      document.getElementById("kRun").textContent = (s.running || 0) + (s.waiting || 0);
-      document.getElementById("kPend").textContent = (s.pending || 0) + " pending • " + (s.waiting || 0) + " approval";
-      document.getElementById("kProb").textContent = s.problems || 0;
-      document.getElementById("kTime").textContent = fmtTime(baseElapsed);
-      document.getElementById("kEta").textContent = "ETA: " + fmtTime(s.eta_seconds) + " remaining";
-      document.getElementById("taskCountNote").textContent = (s.total_tasks || 0) + " tasks";
-      document.getElementById("fileTotalNote").textContent = (s.total_files || 0) + " real local files";
+      if (selected.type === "section") {
+        const sec = (d.sections || []).find(s => s.id === selected.id) || (d.sections || [])[0];
+        const q = sectionSearch.trim().toLowerCase();
+        const files = q
+          ? (sec.files || []).filter(f => (f.local_path + " " + f.name).toLowerCase().includes(q))
+          : (sec.files || []);
+        const chosenFile = files.find(f => f.local_path === activePreviewPath) || files[0] || null;
 
+        pane.innerHTML = `
+          <div class="clay-card head-card">
+            <div style="min-width:0;flex:1">
+              <h1 style="margin:0;font-size:18px">${esc(sec.title)}</h1>
+              <div class="mono-path" style="margin-top:4px">${esc(sec.local_path)}</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <input id="secSearchInput" type="search" placeholder="Filter local files..." value="${esc(sectionSearch)}" />
+              <button class="btn js-copy" data-path="${esc(sec.local_path)}">Copy Folder Path</button>
+            </div>
+          </div>
+
+          <div class="split-pane">
+            <div class="pane-col">
+              <div class="col-title"><span>Local Files</span><span>${files.length} items</span></div>
+              <div class="pane-scroll">
+                ${files.length
+                  ? files.map(f => `
+                    <div class="f-item ${chosenFile && f.local_path === chosenFile.local_path ? "active" : ""}" data-preview-path="${esc(f.local_path)}">
+                      <div class="f-thumb">${f.kind === "image" ? `<img src="${esc(f.viewer_url)}" alt="${esc(f.name)}" loading="lazy" />` : esc(f.kind)}</div>
+                      <div style="min-width:0;flex:1">
+                        <div style="font-size:12px;font-weight:600">${esc(f.name)}</div>
+                        <div class="mono-path" style="font-size:10px">${esc(f.local_path)}</div>
+                        <div class="sub">${fmtBytes(f.size_bytes)} • ${esc(f.modified_at)}</div>
+                      </div>
+                      <button class="btn js-copy" data-path="${esc(f.local_path)}">Copy</button>
+                    </div>`).join("")
+                  : `<div class="well-box sub">No files found in ${esc(sec.local_path)}.</div>`}
+              </div>
+            </div>
+
+            <div class="pane-col">
+              <div class="col-title">
+                <span id="pvTitle">File Preview</span>
+                <div style="display:flex;gap:6px">
+                  <button class="btn js-copy" id="pvCopyBtn" data-path="">Copy Path</button>
+                  <a class="btn btn-gold" id="pvOpenBtn" target="_blank" rel="noopener">Open Raw</a>
+                </div>
+              </div>
+              <div class="mono-path" id="pvPath" style="margin-bottom:8px"></div>
+              <div class="preview-well" id="inlinePreviewBox"></div>
+            </div>
+          </div>`;
+
+        window.__CURRENT_FILES = files;
+        loadInlinePreview(chosenFile);
+        const inp = document.getElementById("secSearchInput");
+        if (inp) {
+          inp.oninput = (e) => {
+            sectionSearch = e.target.value;
+            renderMain(lastPayload, true);
+            const nextInp = document.getElementById("secSearchInput");
+            if (nextInp) {
+              nextInp.focus();
+              nextInp.setSelectionRange(sectionSearch.length, sectionSearch.length);
+            }
+          };
+        }
+        return;
+      }
+
+      // Overview & Health (fits cleanly in single-screen pane)
+      const s = d.summary || {};
       const h = d.health || {};
       const dims = h.dimensions || {};
-      document.getElementById("healthBadge").textContent = "Health: " + (h.health_score ?? "—") + "/100 (Grade " + (h.grade || "?") + ")";
+      const gal = d.gallery || [];
       const dimLabels = [
         ["provenance", "Provenance"],
         ["security_and_isolation", "Isolation & Security"],
@@ -1499,130 +1470,140 @@ DASHBOARD_HTML = """<!doctype html>
         ["editorial_quality", "Editorial Quality"],
         ["workflow_readiness", "Workflow Coverage"],
       ];
-      setPanelIfChanged("healthGrid", "healthGrid", dims, () =>
-        dimLabels.map(([k, lbl]) => {
-          const val = Number(dims[k] ?? 0);
-          return `
-            <div class="dim-card">
-              <div class="dim-top"><span>${esc(lbl)}</span><b style="color:${val >= 85 ? 'var(--green)' : val >= 65 ? 'var(--gold-soft)' : 'var(--amber)'}">${val}%</b></div>
-              <div class="dim-bar"><div class="dim-fill" style="width:${val}%"></div></div>
-            </div>`;
-        }).join("")
-      );
-      document.getElementById("healthRecs").innerHTML = (h.recommendations || []).map(r => "• " + esc(r)).join(" &nbsp;|&nbsp; ");
+      pane.innerHTML = `
+        <div class="clay-card head-card">
+          <div style="min-width:0;flex:1">
+            <h1 style="margin:0;font-size:18px">${esc((d.brand && d.brand.brand_name) || "Workspace")} — Marketing Operating System</h1>
+            <div class="mono-path" style="margin-top:3px">${esc((d.brand && d.brand.local_path) || d.workspace || "")}</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn js-copy" data-path="${esc((d.brand && d.brand.local_path) || d.workspace || "")}">Copy Brand Path</button>
+            <button class="btn" id="detectRefsBtn">Run Gap Check</button>
+            <button class="btn btn-gold" id="exportBriefBtn">Export Brief</button>
+          </div>
+        </div>
 
-      setPanelIfChanged("stages", "stages", d.stages || [], () =>
-        (d.stages || []).map(st =>
-          `<div class="stage ${esc(st.state)}"><div class="s-icon"></div><div>${esc(st.name)}</div></div>`
-        ).join("")
-      );
+        <div class="ov-scroll">
+          <div class="kpis">
+            <div class="kpi"><div class="sub">Done Tasks</div><div class="kpi-val" style="color:var(--green)">${s.done || 0} / ${s.total_tasks || 0}</div></div>
+            <div class="kpi"><div class="sub">Running / Approval</div><div class="kpi-val" style="color:var(--blue)">${(s.running || 0) + (s.waiting || 0)}</div></div>
+            <div class="kpi"><div class="sub">Problems &amp; Notices</div><div class="kpi-val" style="color:var(--amber)">${s.problems || 0}</div></div>
+            <div class="kpi"><div class="sub">Time / ETA</div><div class="kpi-val" style="color:var(--gold-soft)" id="ovTime">${fmtTime(s.elapsed_seconds)}</div></div>
+          </div>
 
-      setPanelIfChanged("taskList", "tasks", d.tasks || [], () =>
-        (d.tasks || []).length
-          ? d.tasks.map(t => {
-            const idx = t.output_viewer_url ? regItem({ title: t.task_id, localPath: t.output_local_path, viewerUrl: t.output_viewer_url, kind: "text" }) : -1;
-            return `
-            <div class="row">
-              <div style="min-width:0;flex:1">
-                <div style="font-weight:500">${esc(t.objective || t.task_id)}</div>
-                <div class="sub">${esc(t.task_id)} • ${esc(t.agent)} • ${fmtTime(t.elapsed_seconds)}</div>
-                ${t.output_local_path ? `<div class="mono-path" style="margin-top:3px">${esc(t.output_local_path)}</div>` : ""}
+          <div class="stages">
+            ${(d.stages || []).map(st => `<div class="stage"><span class="st-dot ${esc(st.state)}"></span><span>${esc(st.name)}</span></div>`).join("")}
+          </div>
+
+          <div class="clay-card" id="healthPanel">
+            <div class="col-title">
+              <span>Brand Health &amp; Readiness (6 Dimensions)</span>
+              <span class="pill COMPLETED">Health: ${h.health_score ?? "—"}/100 (Grade ${esc(h.grade || "?")})</span>
+            </div>
+            <div class="health-grid">
+              ${dimLabels.map(([k, lbl]) => {
+                const v = Number(dims[k] ?? 0);
+                return `<div class="dim-card"><div class="dim-top"><span>${esc(lbl)}</span><b>${v}%</b></div><div class="dim-bar"><div class="dim-fill" style="width:${v}%"></div></div></div>`;
+              }).join("")}
+            </div>
+            <div class="sub" style="margin-top:8px">${(h.recommendations || []).map(r => "• " + esc(r)).join(" | ")}</div>
+          </div>
+
+          <div class="split-pane" style="flex:none">
+            <div class="pane-col" style="max-height:290px">
+              <div class="col-title"><span>Problems &amp; Notices</span><span>${(d.problems || []).length}</span></div>
+              <div class="pane-scroll">
+                ${(d.problems || []).length
+                  ? d.problems.map(p => `<div class="prob ${esc(p.severity)}"><b>${esc(p.title)}</b><div class="sub">${esc(p.detail)}</div><div class="mono-path">${esc(p.local_path || "")}</div></div>`).join("")
+                  : `<div class="prob info"><b>All clear</b><div class="sub">Zero errors or blockers detected.</div></div>`}
               </div>
-              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px">
-                <span class="pill ${esc(t.status)}">${esc(t.status)}</span>
-                ${t.output_viewer_url
-                  ? `<button class="btn btn-gold js-preview" data-idx="${idx}">View File</button>`
-                  : (t.output_local_path ? `<button class="btn js-filter" data-path="${esc(t.output_local_path)}">Show Folder</button>` : "")}
-              </div>
-            </div>`;
-          }).join("")
-          : `<div class="sub">No campaign tasks registered yet. Run /campaign to start tracked tasks.</div>`
-      );
-
-      setPanelIfChanged("probList", "problems", d.problems || [], () =>
-        (d.problems || []).length
-          ? d.problems.map(p => {
-            const idx = p.viewer_url ? regItem({ title: p.title, localPath: p.local_path, viewerUrl: p.viewer_url, kind: "text" }) : -1;
-            return `
-            <div class="prob ${esc(p.severity)}">
-              <div class="prob-title">${esc(p.title)}</div>
-              <div style="color:var(--muted)">${esc(p.detail)}</div>
-              ${p.local_path ? `<div class="mono-path" style="margin-top:4px">${esc(p.local_path)}</div>` : ""}
-              ${p.viewer_url ? `<div style="margin-top:5px"><button class="btn js-preview" data-idx="${idx}">Open File</button></div>` : ""}
-            </div>`;
-          }).join("")
-          : `<div class="prob info"><div class="prob-title">All clear</div><div style="color:var(--muted)">No errors or blockers detected.</div></div>`
-      );
-
-      const c = d.counts || {};
-      setPanelIfChanged("countChips", "counts", c, () => [
-        ["Competitors", c.competitors],
-        ["Keywords", c.keywords],
-        ["Meta Ads", c.meta_ads],
-        ["Quora Approved", c.quora_approved],
-        ["Blogs", c.blogs],
-        ["Motion Icons", c.motion_icons],
-        ["Final Assets", c.final_assets],
-      ].map(([k, v]) => `<div class="chip"><b>${v || 0}</b> ${esc(k)}</div>`).join(""));
-
-      const gal = d.gallery || [];
-      document.getElementById("galleryCount").textContent = gal.length + " unique local media files";
-      setPanelIfChanged("galleryGrid", "gallery", gal, () =>
-        gal.length
-          ? gal.map(g => {
-            const idx = regItem({ title: g.name, localPath: g.local_path, viewerUrl: g.viewer_url, kind: g.kind });
-            const locCount = (g.locations || []).length;
-            return `
-            <div class="media-card">
-              <div class="media-thumb js-preview" data-idx="${idx}">
-                ${g.kind === "image"
-                  ? `<img src="${esc(g.viewer_url)}" alt="${esc(g.name)}" loading="lazy" />`
-                  : `<div class="sub">${esc(g.kind.toUpperCase())}</div>`}
-              </div>
-              <div class="media-meta">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
-                  <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.name)}</div>
-                  ${locCount > 1 ? `<span class="pill PENDING" style="font-size:9.5px;padding:2px 6px" title="${esc((g.locations || []).join('\n'))}">${locCount} copies</span>` : ""}
-                </div>
-                <div class="mono-path" style="font-size:10px;max-height:28px;overflow:hidden">${esc(g.local_path)}</div>
-                <div class="file-actions">
-                  <a class="btn" href="${esc(g.viewer_url)}" target="_blank" rel="noopener">Open</a>
-                  <button class="btn js-copy" data-path="${esc(g.local_path)}">Copy</button>
+            </div>
+            <div class="pane-col" style="max-height:290px">
+              <div class="col-title"><span>Unique Visual Gallery</span><span>${gal.length} unique media</span></div>
+              <div class="pane-scroll">
+                <div class="gallery" id="galleryGrid">
+                  ${gal.length
+                    ? gal.map(g => `
+                      <div class="media-card" data-jump-sec="${g.section.toLowerCase().includes("edited") ? "edited-videos" : "image-campaign"}" data-preview-path="${esc(g.local_path)}">
+                        <div class="media-thumb">${g.kind === "image" ? `<img src="${esc(g.viewer_url)}" alt="${esc(g.name)}" loading="lazy" />` : esc(g.kind)}</div>
+                        <div style="font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.name)}</div>
+                        <div class="sub">${(g.locations || []).length > 1 ? ((g.locations || []).length + " synced copies") : "1 local file"}</div>
+                      </div>`).join("")
+                    : `<div class="sub">No visual assets yet.</div>`}
                 </div>
               </div>
-            </div>`;
-          }).join("")
-          : `<div class="sub">No images/videos/audio files in this brand yet.</div>`
-      );
+            </div>
+          </div>
+        </div>`;
 
-      renderSections(d);
-
-      const act = d.activity || [];
-      setPanelIfChanged("activityList", "activity", act, () =>
-        act.length
-          ? act.map(a => {
-            const idx = a.viewer_url ? regItem({ title: a.source, localPath: a.local_path, viewerUrl: a.viewer_url, kind: "text" }) : -1;
-            return `
-            <div class="row">
-              <div style="min-width:0;flex:1">
-                <div><b>${esc(a.event)}</b> <span class="sub">• ${esc(a.source)} • ${esc(a.timestamp)}</span></div>
-                <div class="sub">${esc(a.detail)}</div>
-                <div class="mono-path">${esc(a.local_path)}</div>
-              </div>
-              ${a.viewer_url ? `<button class="btn js-preview" data-idx="${idx}">View Log</button>` : ""}
-            </div>`;
-          }).join("")
-          : `<div class="sub">No workspace log events recorded yet.</div>`
-      );
+      const detBtn = document.getElementById("detectRefsBtn");
+      if (detBtn) {
+        detBtn.onclick = async () => {
+          const res = await fetch("/api/references/detect", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({brand_id: currentBrand, workflow: "all"}) });
+          const r = await res.json();
+          showToast(r.needs_auto_research ? ("Gaps detected: " + (r.missing_items || []).length + " workflow(s)") : "All 5 workflow references verified!");
+          refresh(true);
+        };
+      }
+      const expBtn = document.getElementById("exportBriefBtn");
+      if (expBtn) {
+        expBtn.onclick = async () => {
+          const res = await fetch("/api/brief/export", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({brand_id: currentBrand}) });
+          const r = await res.json();
+          showToast("Exported brief: " + (r.md_path || ""));
+          await refresh(true);
+          if (r.md_path) {
+            selected = { type: "section", id: "system" };
+            activePreviewPath = r.md_path;
+            renderSidebar(lastPayload);
+            renderMain(lastPayload, true);
+          }
+        };
+      }
     }
 
-    async function refresh() {
+    function applyState(d, force = false) {
+      if (!force && d.signature && d.signature === lastSig && lastPayload && lastPayload.brand && d.brand && lastPayload.brand.brand_id === d.brand.brand_id) {
+        return;
+      }
+      lastSig = d.signature || "";
+      lastPayload = d;
+      if (d.brand) currentBrand = d.brand.brand_id;
+
+      const brands = d.brands || [];
+      const activeBrandObj = brands.find(b => b.brand_id === currentBrand) || d.brand;
+      document.getElementById("brandDdDot").textContent = ((activeBrandObj && activeBrandObj.brand_name) || "B").slice(0, 1).toUpperCase();
+      document.getElementById("brandDdLabel").textContent = (activeBrandObj && activeBrandObj.brand_name) || "No brands";
+      document.getElementById("brandDdMenu").innerHTML = brands.map(b => {
+        const isSel = b.brand_id === currentBrand;
+        return `<button type="button" class="clay-dd-item ${isSel ? "active" : ""}" role="option" aria-selected="${isSel}" data-brand="${esc(b.brand_id)}">
+          <div style="min-width:0;flex:1"><div style="font-weight:600;font-size:12.5px">${esc(b.brand_name)}</div><div class="mono-path" style="font-size:10px">${esc(b.local_path)}</div></div>
+          ${isSel ? `<span class="clay-dd-check"></span>` : ""}
+        </button>`;
+      }).join("");
+
+      const s = d.summary || {};
+      baseElapsed = Number(s.elapsed_seconds || 0);
+      baseFetchTs = Date.now();
+      hasRunningTask = Number(s.running || 0) > 0;
+      document.getElementById("pctText").textContent = (s.progress_pct || 0) + "%";
+      document.getElementById("barFill").style.width = (s.progress_pct || 0) + "%";
+      document.getElementById("sbDone").textContent = s.done || 0;
+      document.getElementById("sbRun").textContent = (s.running || 0) + (s.waiting || 0);
+      document.getElementById("sbProb").textContent = s.problems || 0;
+      document.getElementById("sbTime").textContent = fmtTime(baseElapsed);
+
+      renderSidebar(d);
+      renderMain(d, force);
+    }
+
+    async function refresh(force = false) {
       try {
         const q = currentBrand ? ("?brand=" + encodeURIComponent(currentBrand)) : "";
         const res = await fetch("/api/status" + q);
         if (!res.ok) return;
         const d = await res.json();
-        applyState(d, false);
+        applyState(d, force);
       } catch {
         document.getElementById("liveText").textContent = "RECONNECTING...";
       }
@@ -1636,9 +1617,8 @@ DASHBOARD_HTML = """<!doctype html>
       es.addEventListener("state", (ev) => {
         sseConnected = true;
         try {
-          const data = JSON.parse(ev.data);
-          applyState(data, true);
-          document.getElementById("liveText").textContent = "LIVE SSE (REAL DISK)";
+          applyState(JSON.parse(ev.data), false);
+          document.getElementById("liveText").textContent = "LIVE SSE";
         } catch {}
       });
       es.onerror = () => {
@@ -1662,96 +1642,63 @@ DASHBOARD_HTML = """<!doctype html>
       brandTrigger.setAttribute("aria-expanded", "false");
       if (nextBrand && nextBrand !== currentBrand) {
         currentBrand = nextBrand;
-        fetch("/api/brand/select", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({brand_id: nextBrand}),
-        }).catch(() => {});
-        refresh();
+        selected = { type: "overview", id: "overview" };
+        activePreviewPath = "";
+        fetch("/api/brand/select", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({brand_id: nextBrand}) }).catch(() => {});
+        refresh(true);
         connectSSE();
       }
     });
-    document.getElementById("detectRefsBtn").addEventListener("click", async () => {
-      if (!currentBrand) return;
-      const res = await fetch("/api/references/detect", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({brand_id: currentBrand, workflow: "all"}),
-      });
-      const r = await res.json();
-      showToast(r.needs_auto_research ? ("Gaps detected: " + (r.missing_items || []).length + " workflow(s)") : "All 5 workflow references verified!");
-      refresh();
-    });
-    document.getElementById("exportBriefBtn").addEventListener("click", async () => {
-      if (!currentBrand) return;
-      const res = await fetch("/api/brief/export", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({brand_id: currentBrand}),
-      });
-      const r = await res.json();
-      showToast("Saved brief: " + (r.md_path || ""));
-      await refresh();
-      if (r.md_path) {
-        openPreview("executive-brief.md", r.md_path, "/local-file?path=" + encodeURIComponent(r.md_path), "text");
-      }
-    });
+
     document.addEventListener("click", (e) => {
       if (!e.target.closest("#brandDropdown")) {
         brandDd.classList.remove("open");
         brandTrigger.setAttribute("aria-expanded", "false");
       }
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        brandDd.classList.remove("open");
-        brandTrigger.setAttribute("aria-expanded", "false");
-      }
-    });
-    document.getElementById("expandAllBtn").addEventListener("click", () => {
-      if (lastPayload && lastPayload.sections) {
-        lastPayload.sections.forEach(s => openSections.add(s.id));
-        renderSections(lastPayload);
-      }
-    });
-    document.getElementById("collapseAllBtn").addEventListener("click", () => {
-      openSections.clear();
-      activeTab = "all";
-      if (lastPayload) renderSections(lastPayload);
-    });
-    document.getElementById("fileFilter").addEventListener("input", () => {
-      if (lastPayload) renderSections(lastPayload);
-    });
-
-    document.addEventListener("click", (e) => {
       const cp = e.target.closest(".js-copy");
       if (cp) {
         e.stopPropagation();
         copyPath(cp.getAttribute("data-path"));
         return;
       }
-      const flt = e.target.closest(".js-filter");
-      if (flt) {
-        filterByPath(flt.getAttribute("data-path"));
+      const navBtn = e.target.closest("[data-sel-type]");
+      if (navBtn) {
+        selected = { type: navBtn.getAttribute("data-sel-type"), id: navBtn.getAttribute("data-sel-id") };
+        activePreviewPath = "";
+        if (lastPayload) {
+          renderSidebar(lastPayload);
+          renderMain(lastPayload, true);
+        }
         return;
       }
-      const pv = e.target.closest(".js-preview");
-      if (pv) {
-        const item = previewRegistry[Number(pv.getAttribute("data-idx"))];
-        if (item) openPreview(item.title, item.localPath, item.viewerUrl, item.kind);
+      const fItem = e.target.closest("[data-preview-path]");
+      if (fItem && !e.target.closest(".js-copy")) {
+        const jumpSec = fItem.getAttribute("data-jump-sec");
+        const targetPath = fItem.getAttribute("data-preview-path");
+        if (jumpSec && lastPayload) {
+          selected = { type: "section", id: jumpSec };
+          activePreviewPath = targetPath;
+          renderSidebar(lastPayload);
+          renderMain(lastPayload, true);
+          return;
+        }
+        const match = (window.__CURRENT_FILES || []).find(x => x.local_path === targetPath);
+        if (match) loadInlinePreview(match);
       }
     });
 
-    // Live 1s clock ticker ONLY when a task is genuinely RUNNING on disk
     setInterval(() => {
       if (hasRunningTask) {
-        const extra = Math.floor((Date.now() - baseFetchTs) / 1000);
-        document.getElementById("kTime").textContent = fmtTime(baseElapsed + extra);
+        const tStr = fmtTime(baseElapsed + Math.floor((Date.now() - baseFetchTs) / 1000));
+        document.getElementById("sbTime").textContent = tStr;
+        const ovT = document.getElementById("ovTime");
+        if (ovT) ovT.textContent = tStr;
       }
     }, 1000);
 
-    refresh().then(connectSSE);
-    setInterval(() => { if (!sseConnected) refresh(); }, 5000);
+    let es = null;
+    refresh(true).then(connectSSE);
+    setInterval(() => { if (!sseConnected) refresh(false); }, 5000);
   </script>
 </body>
 </html>

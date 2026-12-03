@@ -633,6 +633,10 @@ class ProductionMarketingAgencyTests(unittest.TestCase):
         self.assertTrue(state["brand"]["local_path"].endswith("gemtre"))
         self.assertGreaterEqual(len(state["sections"]), 7)
         self.assertGreaterEqual(len(state["activity"]), 2)
+        self.assertIn("related_files", state["tasks"][0])
+        self.assertIn("related_activity", state["tasks"][0])
+        self.assertIn('class="sidebar"', dash.DASHBOARD_HTML)
+        self.assertIn('id="inlinePreviewBox"', dash.DASHBOARD_HTML)
 
     def test_17_dashboard_real_sse_and_local_file_security(self) -> None:
         import threading
