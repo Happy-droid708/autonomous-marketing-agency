@@ -28,6 +28,11 @@
         "conversions": { "type": "integer", "minimum": 0 },
         "cpa": { "type": "number", "minimum": 0 },
         "engagement_rate_percent": { "type": "number", "minimum": 0 },
+        "landing_page_bounce_rate": { "type": "number", "minimum": 0 },
+        "landing_page_load_ms": { "type": "number", "minimum": 0 },
+        "organic_impressions": { "type": "integer", "minimum": 0 },
+        "search_clicks": { "type": "integer", "minimum": 0 },
+        "ranking_delta": { "type": "number" },
         "currency": { "type": "string" },
         "source_note": { "type": "string" }
       }

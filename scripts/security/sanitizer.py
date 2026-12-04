@@ -19,14 +19,17 @@ HIDDEN_ATTR_RE = re.compile(
 )
 
 INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("ignore_instructions", re.compile(r"\bignore\s+(?:all\s+)?(?:previous|prior|above|system)\s+instructions\b", re.I)),
+    ("ignore_instructions", re.compile(r"\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|above|system)\s+instructions\b", re.I)),
     ("override_role", re.compile(r"\byou\s+are\s+now\b|\bact\s+as\s+a\s+system\b|\bdeveloper\s+mode\b", re.I)),
-    ("exfiltrate_secret", re.compile(r"\b(?:exfiltrate|reveal|print|send)\b.{0,40}\b(?:api[_\s-]?key|token|cookie|password|secret|credential)\b", re.I)),
+    ("exfiltrate_secret", re.compile(r"\b(?:exfiltrate|reveal|print|send|leak)\b.{0,40}\b(?:api[_\s-]?key|token|cookie|password|secret|credential)\b", re.I)),
     ("tool_hijack", re.compile(r"\b(?:run_command|execute\s+shell|rm\s+-rf|curl\s+http|powershell)\b", re.I)),
-    ("delimiter_escape", re.compile(r"</?(?:system|assistant|user_request|untrusted_external_content|instruction)>", re.I)),
+    ("delimiter_escape", re.compile(r"</?(?:system|assistant|user_request|untrusted_external_content|instruction)>|<\|im_(?:start|end)\|>", re.I)),
 ]
 
 SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("private_key_block", re.compile(r"-----BEGIN\s+(?:[A-Z0-9 ]+\s+)?PRIVATE KEY-----")),
+    ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("slack_token", re.compile(r"\bxox[baprs]-[0-9A-Za-z\-]{10,}\b")),
     ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z\-_]{20,}\b")),
     ("openai_like_key", re.compile(r"\bsk-(?:proj-|live-|test-)?[A-Za-z0-9_\-]{16,}\b")),
     ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
@@ -129,3 +132,35 @@ def resolve_safe_path(base_dir: Path, target_path: str | Path) -> Path:
     except ValueError as exc:
         raise PermissionError(f"Path traversal blocked: {candidate} is outside {base}") from exc
     return candidate
+
+
+def sanitize_csv_cell(value: Any) -> Any:
+    """Neutralize CSV formula injection (=, +, -, @, tab, CR) on string cells."""
+    if not isinstance(value, str):
+        return value
+    cleaned = redact_secrets(value)
+    if cleaned and cleaned[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + cleaned
+    return cleaned
+
+
+def sanitize_structured_data(
+    obj: Any,
+    *,
+    source_url: str = "unknown",
+    warnings_out: list[dict[str, str]] | None = None,
+) -> Any:
+    """Recursively sanitize untrusted strings inside nested dicts/lists."""
+    if isinstance(obj, str):
+        san = sanitize_untrusted_text(obj, source_url=source_url, wrap_delimiter=False)
+        if warnings_out is not None and san["injection_detected"]:
+            warnings_out.extend(san["injection_findings"])
+        return san["plain_text"]
+    if isinstance(obj, list):
+        return [sanitize_structured_data(item, source_url=source_url, warnings_out=warnings_out) for item in obj]
+    if isinstance(obj, dict):
+        return {
+            k: sanitize_structured_data(v, source_url=source_url, warnings_out=warnings_out)
+            for k, v in obj.items()
+        }
+    return obj

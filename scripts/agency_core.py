@@ -2,16 +2,109 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import tempfile
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 
 SYSTEM_DIR_NAMES = {"system32", "syswow64", "windows", "winnt"}
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+_THREAD_LOCKS: dict[str, threading.RLock] = {}
+_THREAD_LOCKS_GUARD = threading.Lock()
+
+
+def _get_thread_lock(key: str) -> threading.RLock:
+    with _THREAD_LOCKS_GUARD:
+        lock = _THREAD_LOCKS.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _THREAD_LOCKS[key] = lock
+        return lock
+
+
+@contextlib.contextmanager
+def file_lock(target_path: Path, *, timeout_seconds: float = 10.0) -> Iterator[None]:
+    """Cross-process + multi-thread lock using a sidecar .lock file for atomic read-modify-write."""
+    resolved = target_path.resolve()
+    tlock = _get_thread_lock(str(resolved))
+    tlock.acquire()
+    lock_file = resolved.parent / f".{resolved.name}.lock"
+    lock_file.parent.mkdir(parents=True, exist_ok=True)
+    handle = None
+    locked = False
+    deadline = time.monotonic() + timeout_seconds
+    try:
+        handle = lock_file.open("a+", encoding="utf-8")
+        if os.name == "nt":
+            import msvcrt
+
+            while True:
+                try:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    locked = True
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"Timed out acquiring file lock for {resolved}")
+                    time.sleep(0.02)
+        else:
+            import fcntl
+
+            while True:
+                try:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    locked = True
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"Timed out acquiring file lock for {resolved}")
+                    time.sleep(0.02)
+        yield
+    finally:
+        try:
+            if locked and handle is not None:
+                if os.name == "nt":
+                    import msvcrt
+
+                    try:
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                    except OSError:
+                        pass
+                else:
+                    import fcntl
+
+                    try:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                    except OSError:
+                        pass
+        finally:
+            if handle is not None:
+                try:
+                    handle.close()
+                except OSError:
+                    pass
+            tlock.release()
+
+
+def resolve_skill_root(explicit_path: str | Path | None = None) -> Path:
+    """Resolve the skill root directory portably across harnesses."""
+    if explicit_path:
+        return Path(explicit_path).expanduser().resolve()
+    env_skill = os.environ.get("MARKETING_SKILL_DIR")
+    if env_skill:
+        cand = Path(env_skill).expanduser().resolve()
+        if _safe_exists(cand / "SKILL.md"):
+            return cand
+    return SKILL_ROOT.resolve()
 
 
 def _safe_exists(path: Path) -> bool:
@@ -68,21 +161,56 @@ def slugify(value: str) -> str:
     return cleaned or "item"
 
 
+def _find_workspace_config(start_dir: Path) -> Path | None:
+    """Inspect CWD and immediate ancestors for .marketing-agency.json or marketing-workspace.json."""
+    cur = start_dir
+    for _ in range(4):
+        for cfg_name in (".marketing-agency.json", "marketing-workspace.json"):
+            cfg = cur / cfg_name
+            if _safe_exists(cfg):
+                try:
+                    data = json.loads(cfg.read_text(encoding="utf-8"))
+                    ws_val = data.get("workspace_root") or data.get("workspace")
+                    if ws_val:
+                        cand = Path(ws_val)
+                        if not cand.is_absolute():
+                            cand = (cur / cand).resolve()
+                        return cand.resolve()
+                except (OSError, json.JSONDecodeError, TypeError, ValueError):
+                    pass
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    return None
+
+
 def resolve_workspace(explicit_path: str | Path | None = None) -> Path:
-    """Resolve the marketing-workspace root safely without touching OS system folders."""
+    """Resolve the marketing-workspace root safely:
+    1. Explicit CLI config
+    2. Environment variables (MARKETING_WORKSPACE_DIR / MARKETING_AGENCY_WORKSPACE)
+    3. Workspace configuration (.marketing-agency.json / marketing-workspace.json)
+    4. Relative project paths (excluding OS system folders)
+    5. Harness-specific / persisted hint / user-home fallbacks
+    """
     if explicit_path:
         return Path(explicit_path).expanduser().resolve()
 
-    env_path = os.environ.get("MARKETING_WORKSPACE_DIR")
-    if env_path:
-        return Path(env_path).expanduser().resolve()
+    for env_var in ("MARKETING_WORKSPACE_DIR", "MARKETING_AGENCY_WORKSPACE"):
+        env_path = os.environ.get(env_var)
+        if env_path:
+            return Path(env_path).expanduser().resolve()
 
     cwd = Path.cwd().resolve()
     is_system_cwd = (
         cwd == cwd.anchor
         or cwd.name.lower() in SYSTEM_DIR_NAMES
-        or any(part.lower() == "system32" for part in cwd.parts)
+        or any(part.lower() in SYSTEM_DIR_NAMES for part in cwd.parts)
     )
+    if not is_system_cwd:
+        cfg_ws = _find_workspace_config(cwd)
+        if cfg_ws:
+            return cfg_ws
+
     cwd_ws = cwd / "marketing-workspace"
     if not is_system_cwd and _safe_exists(cwd / "brands"):
         return cwd
@@ -96,8 +224,9 @@ def resolve_workspace(explicit_path: str | Path | None = None) -> Path:
     if not is_system_cwd:
         return cwd_ws
 
-    home_ws = Path.home().resolve() / "marketing-workspace"
-    desktop_ws = Path.home().resolve() / "Desktop" / "marketing-workspace"
+    home = Path.home().resolve()
+    home_ws = home / "marketing-workspace"
+    desktop_ws = home / "Desktop" / "marketing-workspace"
     if _safe_exists(desktop_ws / "brands") and not _safe_exists(home_ws / "brands"):
         return desktop_ws
     if not _safe_exists(home_ws) and _safe_exists(desktop_ws):
@@ -176,7 +305,9 @@ def write_text_atomic(path: Path, text: str) -> Path:
 
 
 def append_jsonl(path: Path, record: dict[str, Any]) -> None:
-    """Append a structured JSON line to an audit or execution log."""
+    """Append a structured JSON line atomically under a file lock."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    line = json.dumps(record, ensure_ascii=False) + "\n"
+    with file_lock(path):
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(line)

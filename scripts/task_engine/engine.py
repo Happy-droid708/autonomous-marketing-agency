@@ -14,7 +14,16 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from agency_core import append_jsonl, read_json, resolve_campaign_dir, resolve_workspace, utc_now_iso, write_json_atomic
+from agency_core import (
+    append_jsonl,
+    file_lock,
+    read_json,
+    resolve_campaign_dir,
+    resolve_workspace,
+    utc_now_iso,
+    write_json_atomic,
+)
+from agent_contracts import estimate_task_cost, get_agent_contract
 from security.sanitizer import redact_secrets
 from validation.schema_validator import SCHEMAS_DIR, validate_against_schema
 
@@ -27,6 +36,19 @@ VALID_STATUSES = {
     "FAILED",
     "REQUIRES_REVIEW",
 }
+
+LIFECYCLE_STAGES = [
+    "BRIEF",
+    "RESEARCH",
+    "STRATEGY",
+    "CAMPAIGN_PLANNING",
+    "CREATIVE_DEVELOPMENT",
+    "INDEPENDENT_QA",
+    "APPROVAL",
+    "EXPORT",
+    "PERFORMANCE_TRACKING",
+    "LEARNING",
+]
 
 NON_RETRYABLE_CLASSES = {"AUTH_REQUIRED", "VALIDATION_ERROR", "POLICY_VIOLATION", "PERMANENT"}
 
@@ -78,18 +100,20 @@ def check_circuit(
 ) -> dict[str, Any]:
     """Return current circuit breaker state (CLOSED, OPEN, HALF_OPEN) for a service."""
     root = resolve_workspace(workspace_root)
-    circuits = read_json(_circuits_path(root), default={})
-    entry = circuits.get(service_key)
-    if not entry:
-        return {"service_key": service_key, "state": "CLOSED", "consecutive_failures": 0}
+    c_path = _circuits_path(root)
+    with file_lock(c_path):
+        circuits = read_json(c_path, default={})
+        entry = circuits.get(service_key)
+        if not entry:
+            return {"service_key": service_key, "state": "CLOSED", "consecutive_failures": 0}
 
-    if entry.get("state") == "OPEN" and entry.get("opened_at"):
-        opened_dt = datetime.fromisoformat(entry["opened_at"])
-        if datetime.now(timezone.utc) >= opened_dt + timedelta(seconds=cooldown_seconds):
-            entry["state"] = "HALF_OPEN"
-            circuits[service_key] = entry
-            write_json_atomic(_circuits_path(root), circuits)
-    return {"service_key": service_key, **entry}
+        if entry.get("state") == "OPEN" and entry.get("opened_at"):
+            opened_dt = datetime.fromisoformat(entry["opened_at"])
+            if datetime.now(timezone.utc) >= opened_dt + timedelta(seconds=cooldown_seconds):
+                entry["state"] = "HALF_OPEN"
+                circuits[service_key] = entry
+                write_json_atomic(c_path, circuits)
+        return {"service_key": service_key, **entry}
 
 
 def record_circuit_outcome(
@@ -101,22 +125,24 @@ def record_circuit_outcome(
 ) -> dict[str, Any]:
     """Update circuit breaker state after a service call succeeds or fails."""
     root = resolve_workspace(workspace_root)
-    circuits = read_json(_circuits_path(root), default={})
-    entry = circuits.get(service_key, {"state": "CLOSED", "consecutive_failures": 0, "opened_at": None})
-    if success:
-        entry = {"state": "CLOSED", "consecutive_failures": 0, "opened_at": None, "updated_at": utc_now_iso()}
-    else:
-        failures = entry.get("consecutive_failures", 0) + 1
-        state = "OPEN" if failures >= failure_threshold else entry.get("state", "CLOSED")
-        entry = {
-            "state": state,
-            "consecutive_failures": failures,
-            "opened_at": utc_now_iso() if state == "OPEN" else entry.get("opened_at"),
-            "updated_at": utc_now_iso(),
-        }
-    circuits[service_key] = entry
-    write_json_atomic(_circuits_path(root), circuits)
-    return {"service_key": service_key, **entry}
+    c_path = _circuits_path(root)
+    with file_lock(c_path):
+        circuits = read_json(c_path, default={})
+        entry = circuits.get(service_key, {"state": "CLOSED", "consecutive_failures": 0, "opened_at": None})
+        if success:
+            entry = {"state": "CLOSED", "consecutive_failures": 0, "opened_at": None, "updated_at": utc_now_iso()}
+        else:
+            failures = entry.get("consecutive_failures", 0) + 1
+            state = "OPEN" if failures >= failure_threshold else entry.get("state", "CLOSED")
+            entry = {
+                "state": state,
+                "consecutive_failures": failures,
+                "opened_at": utc_now_iso() if state == "OPEN" else entry.get("opened_at"),
+                "updated_at": utc_now_iso(),
+            }
+        circuits[service_key] = entry
+        write_json_atomic(c_path, circuits)
+        return {"service_key": service_key, **entry}
 
 
 def _tasks_path(root: Path, campaign_id: str) -> Path:
@@ -165,63 +191,73 @@ def add_task(
     phase: str = "general",
     service_key: str = "default",
     idempotency_key: str | None = None,
-    max_retries: int = 2,
+    max_retries: int | None = None,
     base_backoff_seconds: float = 2.0,
-    timeout_seconds: int = 300,
+    timeout_seconds: int | None = None,
     max_tasks_in_campaign: int = 100,
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Add a task to a campaign plan with duplicate prevention and max task cap."""
+    """Add a task to a campaign plan with duplicate prevention, contract defaults, and max task cap."""
     root = resolve_workspace(workspace_root)
     camp_file = resolve_campaign_dir(root, campaign_id) / "campaign.json"
     if not camp_file.exists():
         raise FileNotFoundError(f"Campaign '{campaign_id}' does not exist.")
 
-    plan = _load_plan(root, campaign_id)
-    key = idempotency_key or f"{campaign_id}:{task_id}"
-    for existing in plan["tasks"]:
-        if existing["task_id"] == task_id or existing.get("idempotency_key") == key:
-            return existing
+    contract = get_agent_contract(assigned_agent)
+    eff_retries = contract.max_retries if max_retries is None else max_retries
+    eff_timeout = contract.timeout_seconds if timeout_seconds is None else timeout_seconds
+    t_path = _tasks_path(root, campaign_id)
 
-    if len(plan["tasks"]) >= max_tasks_in_campaign:
-        raise RuntimeError(f"Campaign '{campaign_id}' reached max_tasks_in_campaign={max_tasks_in_campaign}.")
+    with file_lock(t_path):
+        plan = _load_plan(root, campaign_id)
+        key = idempotency_key or f"{campaign_id}:{task_id}"
+        for existing in plan["tasks"]:
+            if existing["task_id"] == task_id or existing.get("idempotency_key") == key:
+                return existing
 
-    now = utc_now_iso()
-    task: dict[str, Any] = {
-        "task_id": task_id,
-        "campaign_id": campaign_id,
-        "phase": phase,
-        "assigned_agent": assigned_agent,
-        "service_key": service_key,
-        "objective": objective,
-        "dependencies": dependencies or [],
-        "input_references": input_references or [],
-        "expected_output": expected_output,
-        "status": "PENDING",
-        "idempotency_key": key,
-        "retry_count": 0,
-        "max_retries": max_retries,
-        "base_backoff_seconds": base_backoff_seconds,
-        "next_retry_at": None,
-        "error_class": None,
-        "timeout_seconds": timeout_seconds,
-        "completion_evidence": None,
-        "error_details": None,
-        "usage_metrics": {
-            "execution_seconds": 0.0,
-            "browser_operations": 0,
-            "generation_attempts": 0,
-            "failed_generations": 0,
-            "api_calls": 0,
-            "external_service_calls": 0,
-        },
-        "created_at": now,
-        "updated_at": now,
-        "completed_at": None,
-    }
-    plan["tasks"].append(task)
-    _save_plan(root, campaign_id, plan)
-    _log_event(root, {"event": "task_created", "campaign_id": campaign_id, "task_id": task_id, "agent": assigned_agent})
+        if len(plan["tasks"]) >= max_tasks_in_campaign:
+            raise RuntimeError(f"Campaign '{campaign_id}' reached max_tasks_in_campaign={max_tasks_in_campaign}.")
+
+        now = utc_now_iso()
+        task: dict[str, Any] = {
+            "task_id": task_id,
+            "campaign_id": campaign_id,
+            "phase": phase,
+            "assigned_agent": assigned_agent,
+            "model_tier": contract.model_tier,
+            "service_key": service_key,
+            "objective": objective,
+            "dependencies": dependencies or [],
+            "input_references": input_references or [],
+            "expected_output": expected_output,
+            "outputs": [],
+            "status": "PENDING",
+            "idempotency_key": key,
+            "retry_count": 0,
+            "max_retries": eff_retries,
+            "base_backoff_seconds": base_backoff_seconds,
+            "next_retry_at": None,
+            "error_class": None,
+            "timeout_seconds": eff_timeout,
+            "checkpoint": None,
+            "completion_evidence": None,
+            "error_details": None,
+            "usage_metrics": {
+                "execution_seconds": 0.0,
+                "browser_operations": 0,
+                "generation_attempts": 0,
+                "failed_generations": 0,
+                "api_calls": 0,
+                "external_service_calls": 0,
+                "estimated_cost_usd": 0.0,
+            },
+            "created_at": now,
+            "updated_at": now,
+            "completed_at": None,
+        }
+        plan["tasks"].append(task)
+        _save_plan(root, campaign_id, plan)
+    _log_event(root, {"event": "task_created", "campaign_id": campaign_id, "task_id": task_id, "agent": assigned_agent, "model_tier": contract.model_tier})
     return task
 
 
@@ -270,28 +306,30 @@ def next_ready_tasks(
 def start_task(campaign_id: str, task_id: str, workspace_root: str | Path | None = None) -> dict[str, Any]:
     """Transition a PENDING task to RUNNING after verifying dependencies and circuit breaker."""
     root = resolve_workspace(workspace_root)
-    plan = _load_plan(root, campaign_id)
-    task = _find_task(plan, task_id)
-    if task["status"] == "COMPLETED":
-        return task
-    if task["status"] not in {"PENDING", "REQUIRES_REVIEW"}:
-        raise ValueError(f"Cannot start task '{task_id}' in status '{task['status']}'")
+    t_path = _tasks_path(root, campaign_id)
+    with file_lock(t_path):
+        plan = _load_plan(root, campaign_id)
+        task = _find_task(plan, task_id)
+        if task["status"] == "COMPLETED":
+            return task
+        if task["status"] not in {"PENDING", "REQUIRES_REVIEW"}:
+            raise ValueError(f"Cannot start task '{task_id}' in status '{task['status']}'")
 
-    status_by_id = {t["task_id"]: t["status"] for t in plan["tasks"]}
-    unmet = [d for d in task.get("dependencies", []) if status_by_id.get(d) != "COMPLETED"]
-    if unmet:
-        raise ValueError(f"Task '{task_id}' blocked by incomplete dependencies: {unmet}")
+        status_by_id = {t["task_id"]: t["status"] for t in plan["tasks"]}
+        unmet = [d for d in task.get("dependencies", []) if status_by_id.get(d) != "COMPLETED"]
+        if unmet:
+            raise ValueError(f"Task '{task_id}' blocked by incomplete dependencies: {unmet}")
 
-    svc = task.get("service_key", "default")
-    if svc != "default" and check_circuit(svc, workspace_root=root)["state"] == "OPEN":
-        raise RuntimeError(f"Circuit breaker OPEN for service '{svc}'; deferring task '{task_id}'.")
+        svc = task.get("service_key", "default")
+        if svc != "default" and check_circuit(svc, workspace_root=root)["state"] == "OPEN":
+            raise RuntimeError(f"Circuit breaker OPEN for service '{svc}'; deferring task '{task_id}'.")
 
-    task["status"] = "RUNNING"
-    now = utc_now_iso()
-    if not task.get("started_at"):
-        task["started_at"] = now
-    task["updated_at"] = now
-    _save_plan(root, campaign_id, plan)
+        task["status"] = "RUNNING"
+        now = utc_now_iso()
+        if not task.get("started_at"):
+            task["started_at"] = now
+        task["updated_at"] = now
+        _save_plan(root, campaign_id, plan)
     _log_event(root, {"event": "task_started", "campaign_id": campaign_id, "task_id": task_id})
     return task
 
@@ -301,53 +339,66 @@ def complete_task(
     task_id: str,
     evidence: str | dict[str, Any],
     *,
+    outputs: list[str] | None = None,
     usage: dict[str, Any] | None = None,
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Mark a task COMPLETED with completion evidence, reset circuit breaker, and checkpoint."""
+    """Mark a task COMPLETED with completion evidence, cost estimate, reset circuit breaker, and checkpoint."""
     root = resolve_workspace(workspace_root)
-    plan = _load_plan(root, campaign_id)
-    task = _find_task(plan, task_id)
-    if task["status"] == "WAITING_FOR_APPROVAL":
-        raise ValueError(f"Task '{task_id}' requires explicit human approval before completion.")
+    t_path = _tasks_path(root, campaign_id)
+    with file_lock(t_path):
+        plan = _load_plan(root, campaign_id)
+        task = _find_task(plan, task_id)
+        if task["status"] == "WAITING_FOR_APPROVAL":
+            raise ValueError(f"Task '{task_id}' requires explicit human approval before completion.")
 
-    now = utc_now_iso()
-    task["status"] = "COMPLETED"
-    task["completion_evidence"] = evidence
-    task["error_details"] = None
-    task["error_class"] = None
-    task["next_retry_at"] = None
-    task["updated_at"] = now
-    task["completed_at"] = now
-    if usage:
-        _merge_usage(task, usage)
-    metrics = task.setdefault("usage_metrics", {})
-    if not metrics.get("execution_seconds"):
-        ref_ts = task.get("started_at") or task.get("updated_at")
-        if ref_ts:
-            try:
-                elapsed = max(0.0, (datetime.fromisoformat(now) - datetime.fromisoformat(ref_ts)).total_seconds())
-                metrics["execution_seconds"] = round(elapsed, 2)
-            except ValueError:
-                pass
-    _save_plan(root, campaign_id, plan)
+        now = utc_now_iso()
+        task["status"] = "COMPLETED"
+        task["completion_evidence"] = evidence
+        if outputs:
+            existing_out = list(task.get("outputs") or [])
+            for o in outputs:
+                if o not in existing_out:
+                    existing_out.append(o)
+            task["outputs"] = existing_out
+        task["error_details"] = None
+        task["error_class"] = None
+        task["next_retry_at"] = None
+        task["updated_at"] = now
+        task["completed_at"] = now
+        if usage:
+            _merge_usage(task, usage)
+        metrics = task.setdefault("usage_metrics", {})
+        if not metrics.get("execution_seconds"):
+            ref_ts = task.get("started_at") or task.get("updated_at")
+            if ref_ts:
+                try:
+                    elapsed = max(0.0, (datetime.fromisoformat(now) - datetime.fromisoformat(ref_ts)).total_seconds())
+                    metrics["execution_seconds"] = round(elapsed, 2)
+                except ValueError:
+                    pass
+        cost_info = estimate_task_cost(task.get("assigned_agent", ""), metrics)
+        metrics["estimated_cost_usd"] = cost_info["estimated_cost_usd"]
+        task["checkpoint"] = {"stage": task.get("phase", "general"), "completed_at": now}
+        _save_plan(root, campaign_id, plan)
 
     svc = task.get("service_key", "default")
     if svc != "default":
         record_circuit_outcome(svc, success=True, workspace_root=root)
 
     camp_path = resolve_campaign_dir(root, campaign_id) / "campaign.json"
-    camp = read_json(camp_path)
-    if camp:
-        camp["checkpoint"] = {
-            "last_completed_phase": task.get("phase", "general"),
-            "last_task_id": task_id,
-            "updated_at": now,
-        }
-        camp["updated_at"] = now
-        write_json_atomic(camp_path, camp)
+    with file_lock(camp_path):
+        camp = read_json(camp_path)
+        if camp:
+            camp["checkpoint"] = {
+                "last_completed_phase": task.get("phase", "general"),
+                "last_task_id": task_id,
+                "updated_at": now,
+            }
+            camp["updated_at"] = now
+            write_json_atomic(camp_path, camp)
 
-    _log_event(root, {"event": "task_completed", "campaign_id": campaign_id, "task_id": task_id})
+    _log_event(root, {"event": "task_completed", "campaign_id": campaign_id, "task_id": task_id, "estimated_cost_usd": metrics.get("estimated_cost_usd", 0.0)})
     return task
 
 
@@ -362,55 +413,57 @@ def fail_task(
 ) -> dict[str, Any]:
     """Classify failure, apply exponential backoff or send to Dead-Letter Queue, and update circuit breaker."""
     root = resolve_workspace(workspace_root)
-    plan = _load_plan(root, campaign_id)
-    task = _find_task(plan, task_id)
-    safe_err = redact_secrets(error_message)
-    err_class = classify_error(safe_err)
+    t_path = _tasks_path(root, campaign_id)
+    with file_lock(t_path):
+        plan = _load_plan(root, campaign_id)
+        task = _find_task(plan, task_id)
+        safe_err = redact_secrets(error_message)
+        err_class = classify_error(safe_err)
 
-    task["retry_count"] = task.get("retry_count", 0) + 1
-    task["error_details"] = safe_err
-    task["error_class"] = err_class
-    task["updated_at"] = utc_now_iso()
-    if usage:
-        _merge_usage(task, usage)
+        task["retry_count"] = task.get("retry_count", 0) + 1
+        task["error_details"] = safe_err
+        task["error_class"] = err_class
+        task["updated_at"] = utc_now_iso()
+        if usage:
+            _merge_usage(task, usage)
 
-    svc = task.get("service_key", "default")
-    if svc != "default" and err_class in {"RATE_LIMIT", "TIMEOUT", "TRANSIENT"}:
-        record_circuit_outcome(svc, success=False, workspace_root=root)
+        svc = task.get("service_key", "default")
+        if svc != "default" and err_class in {"RATE_LIMIT", "TIMEOUT", "TRANSIENT"}:
+            record_circuit_outcome(svc, success=False, workspace_root=root)
 
-    can_retry = (
-        allow_retry
-        and err_class not in NON_RETRYABLE_CLASSES
-        and task["retry_count"] <= task.get("max_retries", 2)
-    )
-
-    if can_retry:
-        delay = compute_backoff_seconds(
-            task["retry_count"],
-            base_seconds=float(task.get("base_backoff_seconds", 2.0)),
-        )
-        task["status"] = "PENDING"
-        task["next_retry_at"] = (datetime.now(timezone.utc) + timedelta(seconds=delay)).replace(microsecond=0).isoformat()
-        outcome = "task_scheduled_retry"
-    else:
-        task["status"] = "FAILED"
-        task["next_retry_at"] = None
-        outcome = "task_dead_lettered"
-        append_jsonl(
-            _dlq_path(root, campaign_id),
-            {
-                "dead_lettered_at": utc_now_iso(),
-                "campaign_id": campaign_id,
-                "task_id": task_id,
-                "assigned_agent": task["assigned_agent"],
-                "service_key": svc,
-                "error_class": err_class,
-                "retry_count": task["retry_count"],
-                "error_details": safe_err,
-            },
+        can_retry = (
+            allow_retry
+            and err_class not in NON_RETRYABLE_CLASSES
+            and task["retry_count"] <= task.get("max_retries", 2)
         )
 
-    _save_plan(root, campaign_id, plan)
+        if can_retry:
+            delay = compute_backoff_seconds(
+                task["retry_count"],
+                base_seconds=float(task.get("base_backoff_seconds", 2.0)),
+            )
+            task["status"] = "PENDING"
+            task["next_retry_at"] = (datetime.now(timezone.utc) + timedelta(seconds=delay)).replace(microsecond=0).isoformat()
+            outcome = "task_scheduled_retry"
+        else:
+            task["status"] = "FAILED"
+            task["next_retry_at"] = None
+            outcome = "task_dead_lettered"
+            append_jsonl(
+                _dlq_path(root, campaign_id),
+                {
+                    "dead_lettered_at": utc_now_iso(),
+                    "campaign_id": campaign_id,
+                    "task_id": task_id,
+                    "assigned_agent": task["assigned_agent"],
+                    "service_key": svc,
+                    "error_class": err_class,
+                    "retry_count": task["retry_count"],
+                    "error_details": safe_err,
+                },
+            )
+
+        _save_plan(root, campaign_id, plan)
     _log_event(
         root,
         {
@@ -448,17 +501,19 @@ def list_dead_letters(campaign_id: str, workspace_root: str | Path | None = None
 def replay_dead_letter(campaign_id: str, task_id: str, workspace_root: str | Path | None = None) -> dict[str, Any]:
     """Reset a FAILED dead-lettered task back to PENDING for operator-triggered replay."""
     root = resolve_workspace(workspace_root)
-    plan = _load_plan(root, campaign_id)
-    task = _find_task(plan, task_id)
-    if task["status"] != "FAILED":
-        raise ValueError(f"Task '{task_id}' is not FAILED (status={task['status']}).")
-    task["status"] = "PENDING"
-    task["retry_count"] = 0
-    task["next_retry_at"] = None
-    task["error_details"] = None
-    task["error_class"] = None
-    task["updated_at"] = utc_now_iso()
-    _save_plan(root, campaign_id, plan)
+    t_path = _tasks_path(root, campaign_id)
+    with file_lock(t_path):
+        plan = _load_plan(root, campaign_id)
+        task = _find_task(plan, task_id)
+        if task["status"] != "FAILED":
+            raise ValueError(f"Task '{task_id}' is not FAILED (status={task['status']}).")
+        task["status"] = "PENDING"
+        task["retry_count"] = 0
+        task["next_retry_at"] = None
+        task["error_details"] = None
+        task["error_class"] = None
+        task["updated_at"] = utc_now_iso()
+        _save_plan(root, campaign_id, plan)
     _log_event(root, {"event": "dead_letter_replayed", "campaign_id": campaign_id, "task_id": task_id})
     return task
 
@@ -473,29 +528,32 @@ def request_approval(
 ) -> dict[str, Any]:
     """Pause a task in WAITING_FOR_APPROVAL until a human approves or rejects."""
     root = resolve_workspace(workspace_root)
-    plan = _load_plan(root, campaign_id)
-    task = _find_task(plan, task_id)
+    t_path = _tasks_path(root, campaign_id)
     now = utc_now_iso()
-    task["status"] = "WAITING_FOR_APPROVAL"
-    task["completion_evidence"] = {"approval_gate": gate_stage, "summary": redact_secrets(summary)}
-    task["updated_at"] = now
-    _save_plan(root, campaign_id, plan)
+    with file_lock(t_path):
+        plan = _load_plan(root, campaign_id)
+        task = _find_task(plan, task_id)
+        task["status"] = "WAITING_FOR_APPROVAL"
+        task["completion_evidence"] = {"approval_gate": gate_stage, "summary": redact_secrets(summary)}
+        task["updated_at"] = now
+        _save_plan(root, campaign_id, plan)
 
     camp_path = resolve_campaign_dir(root, campaign_id) / "campaign.json"
-    camp = read_json(camp_path)
-    if camp:
-        camp["status"] = "WAITING_FOR_APPROVAL"
-        camp.setdefault("approvals", []).append(
-            {
-                "gate_id": f"{task_id}:{len(camp.get('approvals', [])) + 1}",
-                "stage": gate_stage,
-                "status": "PENDING",
-                "requested_at": now,
-                "notes": redact_secrets(summary),
-            }
-        )
-        camp["updated_at"] = now
-        write_json_atomic(camp_path, camp)
+    with file_lock(camp_path):
+        camp = read_json(camp_path)
+        if camp:
+            camp["status"] = "WAITING_FOR_APPROVAL"
+            camp.setdefault("approvals", []).append(
+                {
+                    "gate_id": f"{task_id}:{len(camp.get('approvals', [])) + 1}",
+                    "stage": gate_stage,
+                    "status": "PENDING",
+                    "requested_at": now,
+                    "notes": redact_secrets(summary),
+                }
+            )
+            camp["updated_at"] = now
+            write_json_atomic(camp_path, camp)
 
     _log_event(root, {"event": "approval_requested", "campaign_id": campaign_id, "task_id": task_id, "stage": gate_stage})
     return task
@@ -513,66 +571,129 @@ def resolve_approval(
     if decision not in {"APPROVED", "REJECTED", "MODIFIED"}:
         raise ValueError("Decision must be APPROVED, REJECTED, or MODIFIED")
     root = resolve_workspace(workspace_root)
-    plan = _load_plan(root, campaign_id)
-    task = _find_task(plan, task_id)
-    if task["status"] != "WAITING_FOR_APPROVAL":
-        raise ValueError(f"Task '{task_id}' is not WAITING_FOR_APPROVAL (status={task['status']})")
-
+    t_path = _tasks_path(root, campaign_id)
     now = utc_now_iso()
-    if decision == "APPROVED":
-        task["status"] = "COMPLETED"
-        task["completed_at"] = now
-    else:
-        task["status"] = "REQUIRES_REVIEW"
-    task["updated_at"] = now
-    if isinstance(task.get("completion_evidence"), dict):
-        task["completion_evidence"]["decision"] = decision
-        task["completion_evidence"]["decision_notes"] = redact_secrets(notes)
-    _save_plan(root, campaign_id, plan)
+    with file_lock(t_path):
+        plan = _load_plan(root, campaign_id)
+        task = _find_task(plan, task_id)
+        if task["status"] != "WAITING_FOR_APPROVAL":
+            raise ValueError(f"Task '{task_id}' is not WAITING_FOR_APPROVAL (status={task['status']})")
+
+        if decision == "APPROVED":
+            task["status"] = "COMPLETED"
+            task["completed_at"] = now
+        else:
+            task["status"] = "REQUIRES_REVIEW"
+        task["updated_at"] = now
+        if isinstance(task.get("completion_evidence"), dict):
+            task["completion_evidence"]["decision"] = decision
+            task["completion_evidence"]["decision_notes"] = redact_secrets(notes)
+        _save_plan(root, campaign_id, plan)
 
     camp_path = resolve_campaign_dir(root, campaign_id) / "campaign.json"
-    camp = read_json(camp_path)
-    if camp:
-        for gate in reversed(camp.get("approvals", [])):
-            if gate.get("status") == "PENDING":
-                gate["status"] = decision
-                gate["resolved_at"] = now
-                if notes:
-                    gate["notes"] = redact_secrets(notes)
-                break
-        if decision == "APPROVED":
-            camp["status"] = "PRODUCING"
-        camp["updated_at"] = now
-        write_json_atomic(camp_path, camp)
+    with file_lock(camp_path):
+        camp = read_json(camp_path)
+        if camp:
+            for gate in reversed(camp.get("approvals", [])):
+                if gate.get("status") == "PENDING":
+                    gate["status"] = decision
+                    gate["resolved_at"] = now
+                    if notes:
+                        gate["notes"] = redact_secrets(notes)
+                    break
+            if decision == "APPROVED":
+                camp["status"] = "PRODUCING"
+            camp["updated_at"] = now
+            write_json_atomic(camp_path, camp)
 
     _log_event(root, {"event": "approval_resolved", "campaign_id": campaign_id, "task_id": task_id, "decision": decision})
     return task
 
 
+def transition_campaign_stage(
+    campaign_id: str,
+    stage: str,
+    *,
+    notes: str = "",
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Record explicit lifecycle stage transition on a campaign (BRIEF -> ... -> LEARNING)."""
+    norm_stage = stage.strip().upper()
+    if norm_stage not in LIFECYCLE_STAGES:
+        raise ValueError(f"Invalid lifecycle stage {stage!r}; choose from {LIFECYCLE_STAGES}")
+    root = resolve_workspace(workspace_root)
+    camp_path = resolve_campaign_dir(root, campaign_id) / "campaign.json"
+    with file_lock(camp_path):
+        camp = read_json(camp_path)
+        if not camp:
+            raise FileNotFoundError(f"Campaign '{campaign_id}' not found.")
+        now = utc_now_iso()
+        camp["lifecycle_stage"] = norm_stage
+        camp.setdefault("lifecycle_history", []).append({
+            "stage": norm_stage,
+            "entered_at": now,
+            "notes": redact_secrets(notes),
+        })
+        camp.setdefault("checkpoint", {})["last_completed_phase"] = norm_stage
+        camp["checkpoint"]["updated_at"] = now
+        camp["updated_at"] = now
+        write_json_atomic(camp_path, camp)
+    _log_event(root, {"event": "campaign_stage_transition", "campaign_id": campaign_id, "stage": norm_stage})
+    return camp
+
+
+def reclaim_timed_out_tasks(
+    campaign_id: str,
+    *,
+    workspace_root: str | Path | None = None,
+) -> list[str]:
+    """Detect RUNNING tasks that exceeded timeout_seconds and transition them via fail_task."""
+    root = resolve_workspace(workspace_root)
+    plan = _load_plan(root, campaign_id)
+    now_dt = datetime.now(timezone.utc)
+    timed_out: list[str] = []
+    for t in plan["tasks"]:
+        if t.get("status") != "RUNNING":
+            continue
+        started = t.get("started_at") or t.get("updated_at")
+        timeout_sec = int(t.get("timeout_seconds") or 300)
+        if started:
+            try:
+                if (now_dt - datetime.fromisoformat(started)).total_seconds() > timeout_sec:
+                    timed_out.append(t["task_id"])
+            except ValueError:
+                continue
+    for tid in timed_out:
+        fail_task(campaign_id, tid, "Task execution timeout exceeded", workspace_root=root)
+    return timed_out
+
+
 def resume_campaign(campaign_id: str, workspace_root: str | Path | None = None) -> dict[str, Any]:
     """Recover an interrupted campaign: keep COMPLETED tasks, reset stale RUNNING to PENDING."""
     root = resolve_workspace(workspace_root)
-    plan = _load_plan(root, campaign_id)
+    t_path = _tasks_path(root, campaign_id)
     reset_ids: list[str] = []
     preserved_ids: list[str] = []
     waiting_ids: list[str] = []
     failed_ids: list[str] = []
 
-    now = utc_now_iso()
-    for task in plan["tasks"]:
-        if task["status"] == "RUNNING":
-            task["status"] = "PENDING"
-            task["next_retry_at"] = None
-            task["updated_at"] = now
-            reset_ids.append(task["task_id"])
-        elif task["status"] == "COMPLETED":
-            preserved_ids.append(task["task_id"])
-        elif task["status"] == "WAITING_FOR_APPROVAL":
-            waiting_ids.append(task["task_id"])
-        elif task["status"] == "FAILED":
-            failed_ids.append(task["task_id"])
+    with file_lock(t_path):
+        plan = _load_plan(root, campaign_id)
+        now = utc_now_iso()
+        for task in plan["tasks"]:
+            if task["status"] == "RUNNING":
+                task["status"] = "PENDING"
+                task["next_retry_at"] = None
+                task["updated_at"] = now
+                reset_ids.append(task["task_id"])
+            elif task["status"] == "COMPLETED":
+                preserved_ids.append(task["task_id"])
+            elif task["status"] == "WAITING_FOR_APPROVAL":
+                waiting_ids.append(task["task_id"])
+            elif task["status"] == "FAILED":
+                failed_ids.append(task["task_id"])
 
-    _save_plan(root, campaign_id, plan)
+        _save_plan(root, campaign_id, plan)
     camp_path = resolve_campaign_dir(root, campaign_id) / "campaign.json"
     camp = read_json(camp_path) or {}
     _log_event(
@@ -586,6 +707,7 @@ def resume_campaign(campaign_id: str, workspace_root: str | Path | None = None) 
     )
     return {
         "campaign_id": campaign_id,
+        "lifecycle_stage": camp.get("lifecycle_stage", "BRIEF"),
         "checkpoint": camp.get("checkpoint"),
         "preserved_completed_tasks": preserved_ids,
         "reset_interrupted_tasks": reset_ids,
@@ -624,13 +746,15 @@ def cost_report(campaign_id: str, workspace_root: str | Path | None = None) -> d
         "failed_generations": 0,
         "api_calls": 0,
         "external_service_calls": 0,
+        "estimated_cost_usd": 0.0,
     }
     status_counts: dict[str, int] = {s: 0 for s in sorted(VALID_STATUSES)}
     for task in plan["tasks"]:
         status_counts[task["status"]] = status_counts.get(task["status"], 0) + 1
         for k, v in (task.get("usage_metrics") or {}).items():
-            if k in totals:
+            if k in totals and isinstance(v, (int, float)):
                 totals[k] += v
+    totals["estimated_cost_usd"] = round(float(totals["estimated_cost_usd"]), 4)
     return {"campaign_id": campaign_id, "task_counts": status_counts, "usage_totals": totals}
 
 
@@ -640,7 +764,7 @@ def bootstrap_campaign_dag(
     workflow: str = "campaign",
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Populate a standard dependency-wired multi-channel task DAG for a campaign idempotently."""
+    """Populate a standard dependency-wired multi-channel task DAG for any workflow idempotently."""
     specs = [
         ("01-brand-intel", "market-research-strategist", "intelligence", [], "intelligence/markets/market-brief.md", "Analyze target market positioning, ICP, and messaging pillars"),
         ("02-competitor-audit", "competitor-intelligence-analyst", "intelligence", ["01-brand-intel"], "intelligence/competitors/", "Benchmark direct competitors with source provenance"),
@@ -651,8 +775,33 @@ def bootstrap_campaign_dag(
         ("07-creative-and-video", "creative-director", "creative", ["02-competitor-audit", "04-meta-ads-analysis"], "image-campaign/", "Prepare static, audio, and Google Flow video campaign assets & edit plan"),
         ("08-qa-and-final-approval", "quality-assurance-director", "quality", ["06-blog-article", "07-creative-and-video"], "quality-reports/", "Independent QA review and human approval gate before launch"),
     ]
-    if workflow == "blog":
+    wf_norm = workflow.strip().lower().lstrip("/")
+    if wf_norm == "blog":
         specs = [s for s in specs if s[0] in {"01-brand-intel", "03-keyword-gaps", "05-quora-drafts", "06-blog-article", "08-qa-and-final-approval"}]
+    elif wf_norm in {"keyword", "keywords", "seo", "seo-research"}:
+        specs = [
+            specs[0],
+            specs[1],
+            specs[2],
+            ("04-seo-roadmap", "seo-content-strategist", "seo", ["02-competitor-audit", "03-keyword-gaps"], "intelligence/seo-reports/seo-30-60-90-roadmap.md", "Compile prioritized 30/60/90-day SEO roadmap"),
+        ]
+    elif wf_norm in {"quora-answer", "quora-answers", "quora", "quora-marketing"}:
+        specs = [
+            specs[0],
+            ("02-quora-discovery", "customer-intent-researcher", "community", ["01-brand-intel"], "quora-marketing/discovered-questions/", "Discover high-intent Quora/Reddit threads with gap analysis"),
+            ("03-quora-drafts", "customer-intent-researcher", "community", ["02-quora-discovery"], "quora-marketing/answer-drafts/", "Draft original value-first answers (approval-gated)"),
+            ("04-quora-qa", "quality-assurance-director", "quality", ["03-quora-drafts"], "quality-reports/", "Independent QA & human approval before publishing"),
+        ]
+    elif wf_norm in {"real-video-edit", "video-editing", "video-edit"}:
+        specs = [
+            specs[0],
+            ("02-video-assets", "video-editor", "creative", ["01-brand-intel"], "video-editing/projects/", "Inventory stock clips, real assets, motion icons, and audio stems"),
+            ("03-video-edit-plan", "video-editor", "creative", ["02-video-assets"], "video-editing/projects/", "Compile safe-zone captions, audio ducking, and FFmpeg render script"),
+            ("04-video-qa", "quality-assurance-director", "quality", ["03-video-edit-plan"], "quality-reports/", "Independent QA on pacing, safe zones, audio loudness, and approval gate"),
+        ]
+    elif wf_norm in {"competitor-analysis", "meta-ads-research"}:
+        specs = [specs[0], specs[1], specs[3]]
+
     created = []
     for tid, agent, phase, deps, exp, obj in specs:
         t = add_task(

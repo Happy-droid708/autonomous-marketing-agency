@@ -8,7 +8,7 @@
 #   "brand_summary": "Natural certified astrological & jewellery gemstones in India",
 #   "competitor_domains": ["example1.com", "example2.com"],
 #   "batch_size": 4,
-#   "workspace_root": "C:/Users/Happy/marketing-workspace"
+#   "workspace_root": "./marketing-workspace"
 # }
 
 brand_id = args["brand_id"]

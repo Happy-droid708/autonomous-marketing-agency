@@ -22,9 +22,10 @@ A cross-harness, multi-brand, reference-aware marketing operating system built a
 
 ### Workspace Resolution Order (`scripts/agency_core.py`)
 1. `--workspace <path>` CLI argument
-2. `MARKETING_WORKSPACE_DIR` environment variable
-3. `./marketing-workspace` when running inside a project directory
-4. `~/marketing-workspace` when running from an OS system folder (e.g., `C:\Windows\System32`)
+2. `MARKETING_WORKSPACE_DIR` or `MARKETING_AGENCY_WORKSPACE` environment variable
+3. `.marketing-agency.json` / `marketing-workspace.json` workspace configuration file
+4. `./marketing-workspace` or current project folder when running outside OS system folders
+5. Persisted hint (`~/.marketing-agency-workspace.json`) and `~/marketing-workspace` / `~/Desktop/marketing-workspace` fallbacks
 
 *(Note: `workspace_manager.py list-brands` also checks `~/Desktop/marketing-workspace` automatically when `--workspace` is omitted.)*
 

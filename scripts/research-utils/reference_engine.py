@@ -13,7 +13,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from agency_core import read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic
+from agency_core import file_lock, read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic, write_text_atomic
 from security.sanitizer import sanitize_untrusted_text, validate_external_url
 
 
@@ -356,72 +356,72 @@ def merge_reference_intel(
     json_path = intel_dir / f"{norm_wf}-references.json"
     md_path = intel_dir / f"{norm_wf}-references.md"
 
-    existing_doc = read_json(json_path, default={"brand_id": norm_brand, "workflow": norm_wf, "entries": []})
-    by_key: dict[str, dict[str, Any]] = {}
-    for item in existing_doc.get("entries", []):
-        k = f"{item.get('title', '').strip().lower()}|{item.get('source_url', '').strip().lower()}"
-        by_key[k] = item
+    with file_lock(json_path):
+        existing_doc = read_json(json_path, default={"brand_id": norm_brand, "workflow": norm_wf, "entries": []})
+        by_key: dict[str, dict[str, Any]] = {}
+        for item in existing_doc.get("entries", []):
+            k = f"{item.get('title', '').strip().lower()}|{item.get('source_url', '').strip().lower()}"
+            by_key[k] = item
 
-    added = 0
-    updated = 0
-    for raw in entries:
-        src = (raw.get("source_url") or "").strip()
-        if src:
-            ok, reason = validate_external_url(src)
-            if not ok:
-                raise ValueError(f"Unsafe reference source_url ({reason}): {src}")
-        title_san = sanitize_untrusted_text(str(raw.get("title", "")), source_url=src or "brand:local", wrap_delimiter=False)
-        summary_san = sanitize_untrusted_text(str(raw.get("summary", "")), source_url=src or "brand:local", wrap_delimiter=False)
-        record = {
-            "title": title_san["plain_text"],
-            "category": str(raw.get("category", norm_wf)),
-            "summary": summary_san["plain_text"],
-            "insights": [str(i) for i in raw.get("insights", [])],
-            "source_url": src,
-            "evidence_type": str(raw.get("evidence_type", "DIRECT_OBSERVATION")),
-            "accessed_at": str(raw.get("accessed_at") or utc_now_iso()),
-            "injection_warning": title_san["injection_detected"] or summary_san["injection_detected"],
+        added = 0
+        updated = 0
+        for raw in entries:
+            src = (raw.get("source_url") or "").strip()
+            if src:
+                ok, reason = validate_external_url(src)
+                if not ok:
+                    raise ValueError(f"Unsafe reference source_url ({reason}): {src}")
+            title_san = sanitize_untrusted_text(str(raw.get("title", "")), source_url=src or "brand:local", wrap_delimiter=False)
+            summary_san = sanitize_untrusted_text(str(raw.get("summary", "")), source_url=src or "brand:local", wrap_delimiter=False)
+            record = {
+                "title": title_san["plain_text"],
+                "category": str(raw.get("category", norm_wf)),
+                "summary": summary_san["plain_text"],
+                "insights": [str(i) for i in raw.get("insights", [])],
+                "source_url": src,
+                "evidence_type": str(raw.get("evidence_type", "DIRECT_OBSERVATION")),
+                "accessed_at": str(raw.get("accessed_at") or utc_now_iso()),
+                "injection_warning": title_san["injection_detected"] or summary_san["injection_detected"],
+            }
+            k = f"{record['title'].strip().lower()}|{record['source_url'].strip().lower()}"
+            if k in by_key:
+                prev_insights = list(by_key[k].get("insights", []))
+                for ins in record["insights"]:
+                    if ins not in prev_insights:
+                        prev_insights.append(ins)
+                record["insights"] = prev_insights
+                if len(by_key[k].get("summary", "")) > len(record["summary"]):
+                    record["summary"] = by_key[k]["summary"]
+                updated += 1
+            else:
+                added += 1
+            by_key[k] = record
+
+        merged_entries = sorted(by_key.values(), key=lambda x: (x["category"], x["title"]))
+        doc = {
+            "brand_id": norm_brand,
+            "isolation_scope": f"brand:{norm_brand}",
+            "workflow": norm_wf,
+            "updated_at": utc_now_iso(),
+            "entry_count": len(merged_entries),
+            "entries": merged_entries,
         }
-        k = f"{record['title'].strip().lower()}|{record['source_url'].strip().lower()}"
-        if k in by_key:
-            # Merge insights non-destructively without duplicating
-            prev_insights = list(by_key[k].get("insights", []))
-            for ins in record["insights"]:
-                if ins not in prev_insights:
-                    prev_insights.append(ins)
-            record["insights"] = prev_insights
-            if len(by_key[k].get("summary", "")) > len(record["summary"]):
-                record["summary"] = by_key[k]["summary"]
-            updated += 1
-        else:
-            added += 1
-        by_key[k] = record
+        write_json_atomic(json_path, doc)
 
-    merged_entries = sorted(by_key.values(), key=lambda x: (x["category"], x["title"]))
-    doc = {
-        "brand_id": norm_brand,
-        "isolation_scope": f"brand:{norm_brand}",
-        "workflow": norm_wf,
-        "updated_at": utc_now_iso(),
-        "entry_count": len(merged_entries),
-        "entries": merged_entries,
-    }
-    write_json_atomic(json_path, doc)
-
-    md_lines = [
-        f"# {norm_wf.replace('-', ' ').title()} References — {norm_brand}",
-        f"Updated: {doc['updated_at']} | Entries: {len(merged_entries)}",
-        "",
-    ]
-    for e in merged_entries:
-        md_lines.append(f"## {e['title']} (`{e['category']}` / `{e['evidence_type']}`)")
-        if e["source_url"]:
-            md_lines.append(f"- **Source:** {e['source_url']} (accessed {e['accessed_at']})")
-        md_lines.append(f"- **Summary:** {e['summary']}")
-        for ins in e["insights"]:
-            md_lines.append(f"  - {ins}")
-        md_lines.append("")
-    md_path.write_text("\n".join(md_lines), encoding="utf-8")
+        md_lines = [
+            f"# {norm_wf.replace('-', ' ').title()} References — {norm_brand}",
+            f"Updated: {doc['updated_at']} | Entries: {len(merged_entries)}",
+            "",
+        ]
+        for e in merged_entries:
+            md_lines.append(f"## {e['title']} (`{e['category']}` / `{e['evidence_type']}`)")
+            if e["source_url"]:
+                md_lines.append(f"- **Source:** {e['source_url']} (accessed {e['accessed_at']})")
+            md_lines.append(f"- **Summary:** {e['summary']}")
+            for ins in e["insights"]:
+                md_lines.append(f"  - {ins}")
+            md_lines.append("")
+        write_text_atomic(md_path, "\n".join(md_lines))
 
     wm.record_research_date(norm_brand, CANONICAL_WORKFLOWS[norm_wf]["research_key"], workspace_root=root)
     wm.update_brand_memory(

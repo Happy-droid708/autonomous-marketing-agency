@@ -25,6 +25,7 @@ from agency_core import (
     write_text_atomic,
 )
 from content_ops import _markdown_to_plain_text, build_quora_to_blog_brief, generate_blog_outline
+from harness_adapter import detect_capabilities, resolve_runtime_paths
 from validation.evaluator import evaluate_brand_workspace
 
 
@@ -39,25 +40,11 @@ def _load(name: str, rel: str):
 def run_doctor(brand_id: str | None = None, workspace_root: str | Path | None = None) -> dict[str, Any]:
     """Run full environment + workspace + multi-dimensional brand health audit."""
     wm = _load("workspace_manager", "asset-manager/workspace_manager.py")
-    pe = _load("precision_edit", "video_editor/precision_edit.py")
     root = resolve_workspace(workspace_root)
     record_workspace_hint(root)
     brands = wm.list_brands(workspace_root=root)["brands"]
-
-    ffmpeg_bin = pe.find_ffmpeg_binary("ffmpeg")
-    ffprobe_bin = pe.find_ffmpeg_binary("ffprobe")
-    tools = {
-        "python": True,
-        "ffmpeg": bool(ffmpeg_bin),
-        "ffprobe": bool(ffprobe_bin),
-        "ffmpeg_path": ffmpeg_bin,
-        "pillow": False,
-    }
-    try:
-        import PIL  # noqa: F401
-        tools["pillow"] = True
-    except ImportError:
-        pass
+    caps = detect_capabilities()
+    paths = resolve_runtime_paths(explicit_workspace=root)
 
     targets = [slugify(brand_id)] if brand_id else [b["brand_id"] for b in brands]
     audits = [evaluate_brand_workspace(bid, workspace_root=root) for bid in targets if (resolve_brand_dir(root, bid) / "brand.json").exists()]
@@ -65,7 +52,11 @@ def run_doctor(brand_id: str | None = None, workspace_root: str | Path | None = 
     return {
         "workspace": str(root.resolve()),
         "checked_at": utc_now_iso(),
-        "tools": tools,
+        "environment": caps["environment"],
+        "paths": paths,
+        "tools": caps["tools"],
+        "integrations": caps["integrations"],
+        "fallbacks": caps["fallbacks"],
         "brand_count": len(brands),
         "overall_passed": overall_ok,
         "brand_audits": audits,
@@ -159,7 +150,11 @@ def auto_heal_workspace(brand_id: str | None = None, workspace_root: str | Path 
                 txt_p = jf.with_suffix(".txt")
                 if not txt_p.exists():
                     obj = read_json(jf) or {}
-                    plain = f"Question: {obj.get('question_text', '')}\nURL: {obj.get('source_url', '')}\n\n{obj.get('answer_text', '')}\n"
+                    body_txt = obj.get("draft_markdown") or obj.get("answer_text") or ""
+                    if obj.get("question_text") or obj.get("source_url"):
+                        plain = f"Question: {obj.get('question_text', '')}\nURL: {obj.get('source_url', '')}\n\n{body_txt}\n"
+                    else:
+                        plain = f"{body_txt}\n"
                     write_text_atomic(txt_p, plain)
                     txt_fixed += 1
         re_eng.build_reference_manifest(bid, workspace_root=root)
@@ -238,6 +233,40 @@ def main(argv: list[str] | None = None) -> int:
     p_bo.add_argument("--topic", required=True)
     p_bo.add_argument("--keyword", default="")
 
+    p_mas = sub.add_parser("mascots", help="Show CLI mascots for Autonomous AI Marketing Agency sub-skills")
+    p_mas.add_argument("mascot_action", choices=["list", "show", "json"], default="list", nargs="?")
+    p_mas.add_argument("mascot_skill", nargs="?", default=None)
+    p_mas.add_argument("--ascii", action="store_true")
+
+    sub.add_parser("capabilities", help="Inspect cross-harness runtime paths, tools, and fallback modes")
+    sub.add_parser("contracts", help="List specialized agent I/O contracts, permissions, and budgets")
+
+    p_qa = sub.add_parser("qa", help="Run independent QA pipeline (infra vs creative quality + Critical blocker check)")
+    p_qa.add_argument("--brand-id", required=True)
+    p_qa.add_argument("--campaign-id", required=True)
+    p_qa.add_argument("--creator-agent", required=True)
+    p_qa.add_argument("--reviewer-agent", default="quality-assurance-director")
+    p_qa.add_argument("--assets", nargs="*", default=[])
+    p_qa.add_argument("--cta", default="")
+    p_qa.add_argument("--platform", default="instagram-reels")
+
+    p_met = sub.add_parser("record-metrics", help="Ingest verified performance CSV/metrics and update brand learnings")
+    p_met.add_argument("--brand-id", required=True)
+    p_met.add_argument("--campaign-id", required=True)
+    p_met.add_argument("--csv", required=True)
+    p_met.add_argument("--cta", default="")
+    p_met.add_argument("--angle", default="")
+
+    p_am = sub.add_parser("approve-memory", help="Approve or reject a pending critical brand memory proposal")
+    p_am.add_argument("--brand-id", required=True)
+    p_am.add_argument("--proposal-id", required=True)
+    p_am.add_argument("--decision", default="APPROVED", choices=["APPROVED", "REJECTED"])
+
+    p_stg = sub.add_parser("transition-stage", help="Transition campaign lifecycle stage (BRIEF -> ... -> LEARNING)")
+    p_stg.add_argument("--campaign-id", required=True)
+    p_stg.add_argument("--stage", required=True)
+    p_stg.add_argument("--notes", default="")
+
     args = parser.parse_args(argv)
     wm = _load("workspace_manager", "asset-manager/workspace_manager.py")
     re_eng = _load("reference_engine", "research-utils/reference_engine.py")
@@ -277,6 +306,49 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(auto_heal_workspace(args.brand_id, workspace_root=args.workspace), indent=2))
     elif args.cmd == "blog-outline":
         print(json.dumps(generate_blog_outline(args.brand_id, args.topic, target_keyword=args.keyword, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "mascots":
+        import mascots as mascots_mod
+
+        mascot_argv = [args.mascot_action]
+        if args.mascot_action == "show":
+            mascot_argv.append(args.mascot_skill or "autonomous-marketing-agency")
+        if args.ascii and args.mascot_action in ("list", "show"):
+            mascot_argv.append("--ascii")
+        return mascots_mod.main(mascot_argv)
+    elif args.cmd == "capabilities":
+        print(json.dumps({"paths": resolve_runtime_paths(explicit_workspace=args.workspace), **detect_capabilities()}, indent=2))
+    elif args.cmd == "contracts":
+        from agent_contracts import list_contracts
+        print(json.dumps(list_contracts(), indent=2))
+    elif args.cmd == "qa":
+        from qa_engine import run_independent_qa
+        res = run_independent_qa(
+            args.brand_id,
+            args.campaign_id,
+            creator_agent=args.creator_agent,
+            reviewer_agent=args.reviewer_agent,
+            asset_paths=args.assets,
+            cta_text=args.cta,
+            platform=args.platform,
+            workspace_root=args.workspace,
+        )
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "record-metrics":
+        from learning_loop import analyze_and_record_performance
+        res = analyze_and_record_performance(
+            args.brand_id,
+            args.campaign_id,
+            csv_path=args.csv,
+            cta_tested=args.cta,
+            messaging_angle=args.angle,
+            workspace_root=args.workspace,
+        )
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "approve-memory":
+        print(json.dumps(wm.approve_memory_proposal(args.brand_id, args.proposal_id, decision=args.decision, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "transition-stage":
+        te = _load("task_engine", "task_engine/engine.py")
+        print(json.dumps(te.transition_campaign_stage(args.campaign_id, args.stage, notes=args.notes, workspace_root=args.workspace), indent=2))
     return 0
 
 

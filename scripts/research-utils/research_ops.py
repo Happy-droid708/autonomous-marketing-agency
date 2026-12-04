@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
+import io
 import json
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -15,6 +18,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from agency_core import (
+    file_lock,
     read_json,
     resolve_brand_dir,
     resolve_campaign_dir,
@@ -22,8 +26,15 @@ from agency_core import (
     slugify,
     utc_now_iso,
     write_json_atomic,
+    write_text_atomic,
 )
-from security.sanitizer import redact_secrets, sanitize_untrusted_text, validate_external_url
+from security.sanitizer import (
+    redact_secrets,
+    sanitize_csv_cell,
+    sanitize_structured_data,
+    sanitize_untrusted_text,
+    validate_external_url,
+)
 from validation.schema_validator import SCHEMAS_DIR, validate_against_schema, validate_domain_rules
 
 
@@ -160,21 +171,126 @@ def _validate(schema_name: str, payload: dict[str, Any]) -> None:
 
 
 def _sanitize_competitor_record(record: dict[str, Any]) -> dict[str, Any]:
-    """Sanitize untrusted strings extracted from competitor websites and attach reliability score."""
+    """Sanitize all untrusted strings extracted from competitor websites and attach reliability score."""
     ok, reason = validate_external_url(record.get("url", ""))
     if not ok:
         raise ValueError(f"Unsafe competitor URL ({reason})")
-    pos = record.get("positioning", {})
-    if isinstance(pos, dict) and isinstance(pos.get("summary"), str):
-        san = sanitize_untrusted_text(pos["summary"], source_url=record["url"], wrap_delimiter=False)
-        pos["summary"] = san["plain_text"]
-        if san["injection_detected"]:
-            record.setdefault("security_warnings", []).extend(san["injection_findings"])
-    record["source_reliability"] = score_source_reliability(
-        record["url"],
+    adv = record.get("advertising")
+    if isinstance(adv, dict) and adv.get("meta_ads_library_url"):
+        ad_ok, ad_reason = validate_external_url(adv["meta_ads_library_url"])
+        if not ad_ok:
+            raise ValueError(f"Unsafe competitor meta_ads_library_url ({ad_reason})")
+
+    warnings: list[dict[str, str]] = []
+    sanitized = sanitize_structured_data(dict(record), source_url=record["url"], warnings_out=warnings)
+    if warnings:
+        existing_w = list(sanitized.get("security_warnings") or [])
+        existing_w.extend(warnings)
+        sanitized["security_warnings"] = existing_w
+    pos = sanitized.get("positioning", {})
+    sanitized["source_reliability"] = score_source_reliability(
+        sanitized["url"],
         pos.get("epistemic_type", "DIRECT_OBSERVATION") if isinstance(pos, dict) else "DIRECT_OBSERVATION",
     )
-    return record
+    return sanitized
+
+
+def build_evidence_record(
+    claim: str,
+    *,
+    source_url: str,
+    source_title: str = "",
+    source_type: str = "website",
+    epistemic_type: str = "DIRECT_OBSERVATION",
+    relevant_evidence: str = "",
+    verification_status: str = "OBSERVED",
+    contradictory_findings: list[str] | None = None,
+    retrieved_at: str | None = None,
+) -> dict[str, Any]:
+    """Create a structured, sanitized, provenance-tracked intelligence evidence record."""
+    ok, reason = validate_external_url(source_url)
+    if not ok:
+        raise ValueError(f"Unsafe evidence source_url ({reason})")
+    valid_epistemic = {
+        "VERIFIED_FACT",
+        "THIRD_PARTY_ESTIMATE",
+        "DIRECT_OBSERVATION",
+        "STRATEGIC_HYPOTHESIS",
+        "RECOMMENDATION",
+    }
+    if epistemic_type not in valid_epistemic:
+        raise ValueError(f"Invalid epistemic_type {epistemic_type!r}; choose from {sorted(valid_epistemic)}")
+
+    rel = score_source_reliability(source_url, epistemic_type)
+    score = rel["reliability_score"]
+    confidence = "HIGH" if score >= 0.85 else "MEDIUM" if score >= 0.65 else "LOW"
+    san_claim = sanitize_untrusted_text(claim, source_url=source_url, wrap_delimiter=False)
+    san_ev = sanitize_untrusted_text(relevant_evidence, source_url=source_url, wrap_delimiter=False)
+    return {
+        "claim": san_claim["plain_text"],
+        "source_url": source_url,
+        "source_title": redact_secrets(source_title.strip()),
+        "source_type": source_type,
+        "source_reliability": rel,
+        "retrieved_at": retrieved_at or utc_now_iso(),
+        "relevant_evidence": san_ev["plain_text"],
+        "confidence_level": confidence,
+        "verification_status": verification_status,
+        "epistemic_type": epistemic_type,
+        "contradictory_findings": [redact_secrets(c) for c in (contradictory_findings or [])],
+        "injection_warning": san_claim["injection_detected"] or san_ev["injection_detected"],
+    }
+
+
+def _research_cache_path(brand_dir: Path, cache_key: str) -> Path:
+    digest = hashlib.sha256(cache_key.strip().lower().encode("utf-8")).hexdigest()[:24]
+    return brand_dir / "intelligence" / ".cache" / f"{digest}.json"
+
+
+def save_research_cache(
+    brand_id: str,
+    cache_key: str,
+    payload: Any,
+    *,
+    ttl_hours: int = 168,
+    workspace_root: str | Path | None = None,
+) -> Path:
+    """Cache sanitized research results per brand to avoid redundant web queries."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_dir = resolve_brand_dir(root, norm_brand)
+    dest = _research_cache_path(brand_dir, cache_key)
+    now = datetime.now(timezone.utc)
+    record = {
+        "brand_id": norm_brand,
+        "cache_key": cache_key,
+        "cached_at": now.replace(microsecond=0).isoformat(),
+        "expires_at": (now + timedelta(hours=ttl_hours)).replace(microsecond=0).isoformat(),
+        "payload": sanitize_structured_data(payload, source_url=f"cache:{norm_brand}"),
+    }
+    return write_json_atomic(dest, record)
+
+
+def get_cached_research(
+    brand_id: str,
+    cache_key: str,
+    *,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any] | None:
+    """Return cached brand research payload if present and unexpired, else None."""
+    root = resolve_workspace(workspace_root)
+    brand_dir = resolve_brand_dir(root, slugify(brand_id))
+    rec = read_json(_research_cache_path(brand_dir, cache_key))
+    if not rec:
+        return None
+    exp = rec.get("expires_at")
+    if exp:
+        try:
+            if datetime.now(timezone.utc) >= datetime.fromisoformat(exp):
+                return None
+        except ValueError:
+            return None
+    return rec
 
 
 def save_competitor(record: dict[str, Any], workspace_root: str | Path | None = None) -> Path:
@@ -208,7 +324,7 @@ def save_keywords(
     records: list[dict[str, Any]],
     workspace_root: str | Path | None = None,
 ) -> tuple[Path, Path]:
-    """Validate, merge-dedupe, and save brand-isolated keywords as JSON and CSV."""
+    """Validate, sanitize, merge-dedupe, and save brand-isolated keywords as JSON and CSV."""
     root = resolve_workspace(workspace_root)
     norm_brand = slugify(brand_id)
     kw_dir = resolve_brand_dir(root, norm_brand) / "intelligence" / "keywords"
@@ -216,37 +332,46 @@ def save_keywords(
     json_path = kw_dir / "keywords.json"
     csv_path = kw_dir / "keywords.csv"
 
-    existing = read_json(json_path, default=[])
-    merged: dict[str, dict[str, Any]] = {r["keyword"].strip().lower(): r for r in existing}
-    for rec in records:
-        rec["brand_id"] = norm_brand
-        _validate("keyword.schema.json", rec)
-        merged[rec["keyword"].strip().lower()] = rec
+    with file_lock(json_path):
+        existing = read_json(json_path, default=[])
+        merged: dict[str, dict[str, Any]] = {r["keyword"].strip().lower(): r for r in existing}
+        for raw_rec in records:
+            rec = dict(raw_rec)
+            src_url = rec.get("source_url", "")
+            ok, reason = validate_external_url(src_url)
+            if not ok:
+                raise ValueError(f"Unsafe keyword source_url ({reason})")
+            rec = sanitize_structured_data(rec, source_url=src_url)
+            rec["brand_id"] = norm_brand
+            _validate("keyword.schema.json", rec)
+            merged[rec["keyword"].strip().lower()] = rec
 
-    ordered = sorted(merged.values(), key=lambda r: (r["cluster"], r["category"], r["keyword"]))
-    write_json_atomic(json_path, ordered)
+        ordered = sorted(merged.values(), key=lambda r: (r["cluster"], r["category"], r["keyword"]))
+        write_json_atomic(json_path, ordered)
 
-    fieldnames = [
-        "brand_id",
-        "keyword",
-        "category",
-        "intent",
-        "cluster",
-        "target_page_type",
-        "target_url_slug",
-        "observed_rank_position",
-        "opportunity_tier",
-        "volume_status",
-        "measured_volume",
-        "evidence_type",
-        "source_url",
-        "accessed_at",
-    ]
-    with csv_path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
+        fieldnames = [
+            "brand_id",
+            "keyword",
+            "category",
+            "intent",
+            "cluster",
+            "target_page_type",
+            "target_url_slug",
+            "observed_rank_position",
+            "opportunity_tier",
+            "volume_status",
+            "measured_volume",
+            "evidence_type",
+            "source_url",
+            "accessed_at",
+        ]
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
         for row in ordered:
-            writer.writerow(row)
+            safe_row = {k: sanitize_csv_cell(row.get(k)) for k in fieldnames}
+            writer.writerow(safe_row)
+        write_text_atomic(csv_path, buf.getvalue())
     return json_path, csv_path
 
 
@@ -262,28 +387,31 @@ def save_ad_reference(record: dict[str, Any], workspace_root: str | Path | None 
     ok, reason = validate_external_url(record.get("source_url", ""))
     if not ok:
         raise ValueError(f"Unsafe ad source_url ({reason})")
-    record = dict(record)
-    for field in ("hook", "ad_copy", "headline", "visual_analysis", "research_notes"):
-        if isinstance(record.get(field), str) and record[field]:
-            san = sanitize_untrusted_text(record[field], source_url=record["source_url"], wrap_delimiter=False)
-            record[field] = san["plain_text"]
+    if record.get("landing_page"):
+        lp_ok, lp_reason = validate_external_url(record["landing_page"])
+        if not lp_ok:
+            raise ValueError(f"Unsafe ad landing_page ({lp_reason})")
+    warnings: list[dict[str, str]] = []
+    record = sanitize_structured_data(dict(record), source_url=record["source_url"], warnings_out=warnings)
+    if warnings:
+        record["security_warnings"] = warnings
     _validate("advertisement.schema.json", record)
     root = resolve_workspace(workspace_root)
     lib_root = _resolve_ad_lib_root(root, record.get("brand_id"))
     cat_dir = lib_root / record["category_folder"]
     cat_dir.mkdir(parents=True, exist_ok=True)
     ad_file = cat_dir / f"{record['ad_id']}.json"
-    write_json_atomic(ad_file, record)
-
     db_path = lib_root / "ad-intelligence-db.json"
-    db = read_json(db_path, default={"updated_at": utc_now_iso(), "ads": []})
-    ads = [a for a in db.get("ads", []) if a.get("ad_id") != record["ad_id"]]
-    entry = dict(record)
-    entry["reference_file"] = str(ad_file.relative_to(lib_root)).replace("\\", "/")
-    ads.append(entry)
-    db["ads"] = ads
-    db["updated_at"] = utc_now_iso()
-    write_json_atomic(db_path, db)
+    with file_lock(db_path):
+        write_json_atomic(ad_file, record)
+        db = read_json(db_path, default={"updated_at": utc_now_iso(), "ads": []})
+        ads = [a for a in db.get("ads", []) if a.get("ad_id") != record["ad_id"]]
+        entry = dict(record)
+        entry["reference_file"] = str(ad_file.relative_to(lib_root)).replace("\\", "/")
+        ads.append(entry)
+        db["ads"] = ads
+        db["updated_at"] = utc_now_iso()
+        write_json_atomic(db_path, db)
     return ad_file
 
 
@@ -398,8 +526,7 @@ def save_community_question(
         ref_lines.extend(["", "Information Gaps:"])
         ref_lines.extend(f"- {g}" for g in information_gaps)
     ref_txt_path = q_root / "discovered-questions" / f"{qid}-reference.txt"
-    ref_txt_path.parent.mkdir(parents=True, exist_ok=True)
-    ref_txt_path.write_text("\n".join(ref_lines) + "\n", encoding="utf-8")
+    write_text_atomic(ref_txt_path, "\n".join(ref_lines) + "\n")
 
     if existing_answers_summary or information_gaps:
         analysis = {
@@ -424,6 +551,8 @@ def save_answer_draft(
     workspace_root: str | Path | None = None,
 ) -> Path:
     """Save an original community answer draft awaiting human approval (JSON + .txt) inside the brand folder."""
+    if platform not in {"quora", "reddit"}:
+        raise ValueError("platform must be 'quora' or 'reddit'")
     root = resolve_workspace(workspace_root)
     q_root = _resolve_quora_root(root, brand_id=brand_id, question_id=question_id)
     qid = slugify(question_id)
@@ -433,13 +562,13 @@ def save_answer_draft(
         "platform": platform,
         "status": "DRAFT_AWAITING_APPROVAL",
         "brand_reference_included": brand_reference_included,
-        "supporting_resources": supporting_resources or [],
+        "supporting_resources": [redact_secrets(str(r)) for r in (supporting_resources or [])],
         "draft_markdown": clean_text,
         "created_at": utc_now_iso(),
     }
     draft_dir = q_root / "answer-drafts"
     json_path = write_json_atomic(draft_dir / f"{qid}.json", meta)
-    (draft_dir / f"{qid}.txt").write_text(clean_text + "\n", encoding="utf-8")
+    write_text_atomic(draft_dir / f"{qid}.txt", clean_text + "\n")
     return json_path
 
 
@@ -455,15 +584,16 @@ def approve_answer_draft(
     q_root = _resolve_quora_root(root, brand_id=brand_id, question_id=question_id)
     qid = slugify(question_id)
     draft_path = q_root / "answer-drafts" / f"{qid}.json"
-    draft = read_json(draft_path)
-    if not draft:
-        raise FileNotFoundError(f"Draft not found for question '{qid}'")
-    draft["status"] = "APPROVED"
-    draft["approved_at"] = utc_now_iso()
-    draft["approver_notes"] = redact_secrets(approver_notes)
-    app_dir = q_root / "approved-answers"
-    json_path = write_json_atomic(app_dir / f"{qid}.json", draft)
-    (app_dir / f"{qid}.txt").write_text((draft.get("draft_markdown") or "") + "\n", encoding="utf-8")
+    with file_lock(draft_path):
+        draft = read_json(draft_path)
+        if not draft:
+            raise FileNotFoundError(f"Draft not found for question '{qid}'")
+        draft["status"] = "APPROVED"
+        draft["approved_at"] = utc_now_iso()
+        draft["approver_notes"] = redact_secrets(approver_notes)
+        app_dir = q_root / "approved-answers"
+        json_path = write_json_atomic(app_dir / f"{qid}.json", draft)
+        write_text_atomic(app_dir / f"{qid}.txt", (draft.get("draft_markdown") or "") + "\n")
     return json_path
 
 
@@ -475,27 +605,31 @@ def publish_answer(
     workspace_root: str | Path | None = None,
 ) -> Path:
     """Record a published answer ONLY if an explicit approved-answers record exists (JSON + .txt)."""
+    ok, reason = validate_external_url(published_url)
+    if not ok:
+        raise ValueError(f"Unsafe published_url ({reason})")
     root = resolve_workspace(workspace_root)
     q_root = _resolve_quora_root(root, brand_id=brand_id, question_id=question_id)
     qid = slugify(question_id)
     approved_path = q_root / "approved-answers" / f"{qid}.json"
-    approved = read_json(approved_path)
-    if not approved or approved.get("status") != "APPROVED":
-        raise PermissionError(
-            f"Publishing blocked for '{qid}': explicit human approval in approved-answers/ is required."
-        )
-    if approved.get("platform") == "reddit":
-        raise PermissionError("Automated publishing to Reddit is disabled by policy (research & drafting only).")
+    with file_lock(approved_path):
+        approved = read_json(approved_path)
+        if not approved or approved.get("status") != "APPROVED":
+            raise PermissionError(
+                f"Publishing blocked for '{qid}': explicit human approval in approved-answers/ is required."
+            )
+        if approved.get("platform") == "reddit":
+            raise PermissionError("Automated publishing to Reddit is disabled by policy (research & drafting only).")
 
-    approved["status"] = "PUBLISHED"
-    approved["published_url"] = published_url
-    approved["published_at"] = utc_now_iso()
-    pub_dir = q_root / "published-answers"
-    json_path = write_json_atomic(pub_dir / f"{qid}.json", approved)
-    (pub_dir / f"{qid}.txt").write_text(
-        f"Published URL: {published_url}\n\n{approved.get('draft_markdown') or ''}\n",
-        encoding="utf-8",
-    )
+        approved["status"] = "PUBLISHED"
+        approved["published_url"] = published_url
+        approved["published_at"] = utc_now_iso()
+        pub_dir = q_root / "published-answers"
+        json_path = write_json_atomic(pub_dir / f"{qid}.json", approved)
+        write_text_atomic(
+            pub_dir / f"{qid}.txt",
+            f"Published URL: {published_url}\n\n{approved.get('draft_markdown') or ''}\n",
+        )
     return json_path
 
 

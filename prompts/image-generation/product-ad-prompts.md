@@ -1,12 +1,14 @@
-# Image Generation Prompts: Product & Social Ad Creatives
+# Image Generation Prompts: High-CTR Social & Campaign Posts
 
-## Static Ad Creative Prompt Template (1:1 / 4:5 / 9:16)
+> Prefer **ChatGPT Browser (`chatgpt.com`)** (`prompts/chatgpt/post-and-prompt-creation.md`) when browser automation is available so reference images + the official brand logo can be passed directly into visual generation and iterated interactively.
+
+## High-CTR Agency Ad Creative Template (`4:5` Feed / `1:1` Carousel)
 ```text
-Commercial studio advertising photograph of {product_name} ({gemstone_type}, {cut_shape}, {setting_details}).
-Composition: Hero product positioned in {hero_zone}, leaving clean negative space in {safe_zone} for {brand_name} logo and headline typography.
-Colour Palette: Harmonized with brand primary colours {primary_colours} and warm metallic accents.
-Lighting: Precision macro jewellery lighting with soft diffused key light, subtle rim light separating silhouette, and natural internal brilliance in the gemstone.
-Surface & Props: {surface_material}, minimal editorial props (e.g., lab certificate seal motif or velvet tray) without clutter.
-Camera: 100mm macro lens, f/5.6 for crisp facet sharpness and creamy background falloff.
-Negative Constraints: No gibberish text, no fake logos, no distorted hands, no plastic texture, no over-saturated artificial glow.
+Agency-grade commercial advertising visual for {brand_name} ({industry}), morphing the visual mechanic of {reference_mechanic} without copying any reference brand.
+Aspect Ratio: 4:5 (1080x1350) or 1:1 (1080x1080).
+Subject & Story: {culturally_resonant_scene_and_visual_metaphor}.
+Logo & Typography Safe Zone: Reserve a clean high-contrast zone ({safe_zone}) for the authentic {brand_name} logo ({logo_path}), one bold 4–6 word scroll-stopping headline ("{headline}"), and a crisp CTA pill ("{cta}").
+Colour Palette: {primary_colours}.
+Lighting & Camera: {cinematic_lighting_and_lens}.
+Negative Constraints: No cramped multi-line walls of text, no overlapping headlines on edges, no fake or distorted logos, no watermarks, no generic stock look.
 ```

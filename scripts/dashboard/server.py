@@ -25,7 +25,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from agency_core import read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic
+from agency_core import file_lock, read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic
 
 
 def _load_mod(name: str, rel: str):
@@ -544,6 +544,7 @@ def build_dashboard_state(
                     if chash not in gallery_by_hash:
                         gallery_by_hash[chash] = {
                             "section": title,
+                            "section_id": sid,
                             **f,
                             "locations": [f["local_path"]],
                         }
@@ -656,6 +657,9 @@ def build_dashboard_state(
 
     raw_exec_rows = _read_jsonl_tail(exec_log, limit=120)
     formatted_tasks: list[dict[str, Any]] = []
+    total_cost_usd = 0.0
+    total_api_calls = 0
+    total_gen_attempts = 0
     for t in all_tasks:
         out_info = _resolve_task_output(root, brand_dir, chosen_id, t.get("expected_output", ""))
         tid = t.get("task_id")
@@ -669,17 +673,28 @@ def build_dashboard_state(
             for r in raw_exec_rows
             if r.get("task_id") == tid
         ]
+        u_metrics = t.get("usage_metrics") or {}
+        t_cost = float(u_metrics.get("estimated_cost_usd", 0.0) or 0.0)
+        total_cost_usd += t_cost
+        total_api_calls += int(u_metrics.get("api_calls", 0) or 0)
+        total_gen_attempts += int(u_metrics.get("generation_attempts", 0) or 0)
         formatted_tasks.append({
             "task_id": tid,
             "campaign_id": t.get("campaign_id"),
             "phase": t.get("phase"),
             "agent": t.get("assigned_agent"),
+            "model_tier": t.get("model_tier", "standard"),
             "service_key": t.get("service_key"),
             "dependencies": t.get("dependencies") or [],
             "status": t.get("status"),
+            "retry_count": t.get("retry_count", 0),
+            "max_retries": t.get("max_retries", 2),
+            "error_class": t.get("error_class"),
             "objective": t.get("objective"),
             "expected_output": t.get("expected_output"),
             "completion_evidence": t.get("completion_evidence"),
+            "usage_metrics": u_metrics,
+            "estimated_cost_usd": round(t_cost, 4),
             "created_at": t.get("created_at"),
             "started_at": t.get("started_at"),
             "updated_at": t.get("updated_at"),
@@ -690,6 +705,28 @@ def build_dashboard_state(
             "related_activity": list(reversed(rel_act)),
             **out_info,
         })
+
+    # Collect performance feedback/analytics and brand version history
+    analytics_records: list[dict[str, Any]] = []
+    if camp_root.exists():
+        for c_dir in sorted(camp_root.iterdir()):
+            fb = read_json(c_dir / "final" / "campaign-feedback.json")
+            if fb:
+                analytics_records.append(fb)
+    hist_dir = brand_dir / "history"
+    brand_versions = [
+        {"name": p.name, "local_path": str(p.resolve()), "viewer_url": _local_url(p)}
+        for p in sorted(hist_dir.glob("*.json"))
+    ] if hist_dir.exists() else []
+
+    clean_qa_reports = [
+        {k: v for k, v in r.items() if k != "_path"}
+        for r in sorted(qa_reports, key=lambda x: x.get("reviewed_at", ""), reverse=True)
+    ]
+    clean_dlq = [
+        {k: v for k, v in d.items() if k != "_path"}
+        for d in dlq_records
+    ]
 
     # Compute multi-dimensional brand health scorecard (0-100) safely
     try:
@@ -714,6 +751,7 @@ def build_dashboard_state(
             "brand_name": brand_data.get("brand_name", chosen_id),
             "industry": brand_data.get("industry", ""),
             "website_url": brand_data.get("website_url", ""),
+            "version": brand_data.get("version", 1),
             "reference_mode": brand_data.get("reference_mode", "auto"),
             "user_supplied_root": str((brand_dir / "references" / "user-supplied").resolve()),
             "local_path": str(brand_dir),
@@ -747,7 +785,30 @@ def build_dashboard_state(
             "elapsed_seconds": round(elapsed_sec),
             "eta_seconds": round(eta_sec),
             "total_files": total_files,
+            "estimated_cost_usd": round(total_cost_usd, 4),
         },
+        "cost_summary": {
+            "estimated_cost_usd": round(total_cost_usd, 4),
+            "api_calls": total_api_calls,
+            "generation_attempts": total_gen_attempts,
+            "execution_seconds": round(elapsed_sec),
+        },
+        "campaigns": campaigns,
+        "brand_versions": brand_versions,
+        "memory": {
+            "version": mem_data.get("version", 1),
+            "positioning_notes": mem_data.get("positioning_notes") or [],
+            "audience_segments": mem_data.get("audience_segments") or [],
+            "approved_claims": mem_data.get("approved_claims") or [],
+            "prohibited_claims": mem_data.get("prohibited_claims") or [],
+            "rejected_concepts": mem_data.get("rejected_concepts") or [],
+            "pending_proposals": mem_data.get("pending_proposals") or [],
+            "conflicts": mem_data.get("conflicts") or [],
+            "performance_learnings": mem_data.get("performance_learnings") or [],
+        },
+        "qa_reports": clean_qa_reports,
+        "analytics": analytics_records,
+        "dlq": clean_dlq,
         "health": health,
         "stages": stages,
         "tasks": formatted_tasks,
@@ -1610,7 +1671,7 @@ DASHBOARD_HTML = """<!doctype html>
               <div class="mono-path" style="margin-top:4px">${esc(t.output_local_path || t.expected_output || "")}</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-              ${t.status === "WAITING_FOR_APPROVAL" ? `<button class="btn btn-gold" id="approveTaskBtn" data-cid="${esc(t.campaign_id || "")}" data-tid="${esc(t.task_id || "")}">Approve Gate</button>` : ""}
+              ${t.status === "WAITING_FOR_APPROVAL" ? `<button class="btn btn-gold" id="approveTaskBtn" data-cid="${esc(t.campaign_id || "")}" data-tid="${esc(t.task_id || "")}">Approve Gate</button><button class="btn" id="rejectTaskBtn" data-cid="${esc(t.campaign_id || "")}" data-tid="${esc(t.task_id || "")}">Reject</button>` : ""}
               ${(t.status === "FAILED" || t.status === "REQUIRES_REVIEW") ? `<button class="btn btn-gold" id="retryTaskBtn" data-cid="${esc(t.campaign_id || "")}" data-tid="${esc(t.task_id || "")}">Retry Task</button>` : ""}
               ${t.output_local_path ? `<button class="btn js-copy" data-path="${esc(t.output_local_path)}">Copy Output Path</button>` : ""}
               <button class="btn" data-sel-type="overview" data-sel-id="overview">Back to Overview</button>
@@ -1687,6 +1748,18 @@ DASHBOARD_HTML = """<!doctype html>
               body: JSON.stringify({ campaign_id: appBtn.getAttribute("data-cid"), task_id: appBtn.getAttribute("data-tid"), decision: "APPROVED" }),
             }).then(x => x.json());
             showToast(r.status ? ("Task updated -> " + r.status) : (r.error || "Approval failed"));
+            refresh(true);
+          };
+        }
+        const rejBtn = document.getElementById("rejectTaskBtn");
+        if (rejBtn) {
+          rejBtn.onclick = async () => {
+            const r = await fetch("/api/tasks/approve", {
+              method: "POST",
+              headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({ campaign_id: rejBtn.getAttribute("data-cid"), task_id: rejBtn.getAttribute("data-tid"), decision: "REJECTED", notes: "Rejected in dashboard" }),
+            }).then(x => x.json());
+            showToast(r.status ? ("Task updated -> " + r.status) : (r.error || "Reject failed"));
             refresh(true);
           };
         }
@@ -1977,13 +2050,55 @@ DASHBOARD_HTML = """<!doctype html>
                 <div class="gallery" id="galleryGrid">
                   ${gal.length
                     ? gal.map(g => `
-                      <div class="media-card" data-jump-sec="${g.section.toLowerCase().includes("edited") ? "edited-videos" : "image-campaign"}" data-preview-path="${esc(g.local_path)}">
+                      <div class="media-card" data-jump-sec="${esc(g.section_id || (g.section.toLowerCase().includes("edited") ? "edited-videos" : "image-campaign"))}" data-preview-path="${esc(g.local_path)}">
                         <div class="media-thumb">${g.kind === "image" ? `<img src="${esc(g.viewer_url)}" alt="${esc(g.name)}" loading="lazy" />` : esc(g.kind)}</div>
                         <div style="font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(g.name)}</div>
                         <div class="sub">${(g.locations || []).length > 1 ? ((g.locations || []).length + " synced copies") : "1 local file"}</div>
                       </div>`).join("")
                     : `<div class="sub">No visual assets yet.</div>`}
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="split-pane" style="flex:none">
+            <div class="pane-col" style="max-height:280px">
+              <div class="col-title"><span>Approvals, Failed Tasks &amp; Cost Telemetry</span><span>Est. $${Number((d.cost_summary || {}).estimated_cost_usd || 0).toFixed(4)}</span></div>
+              <div class="pane-scroll">
+                ${(d.tasks || []).filter(t => t.status === "WAITING_FOR_APPROVAL" || t.status === "FAILED").map(t => `
+                  <div class="prob ${t.status === "FAILED" ? "error" : ""}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                      <b>${esc(t.task_id)} (${esc(t.status)})</b>
+                      <div style="display:flex;gap:5px">
+                        ${t.status === "WAITING_FOR_APPROVAL" ? `<button class="btn btn-gold" data-ov-approve="${esc(t.task_id)}" data-cid="${esc(t.campaign_id || "")}">Approve</button><button class="btn" data-ov-reject="${esc(t.task_id)}" data-cid="${esc(t.campaign_id || "")}">Reject</button>` : ""}
+                        ${t.status === "FAILED" ? `<button class="btn btn-gold" data-ov-retry="${esc(t.task_id)}" data-cid="${esc(t.campaign_id || "")}">Retry</button>` : ""}
+                      </div>
+                    </div>
+                    <div class="sub">${esc(t.objective || t.error || "")}</div>
+                  </div>`).join("") || `<div class="prob info"><b>No pending approvals or failed tasks</b><div class="sub">API calls: ${(d.cost_summary || {}).api_calls || 0} • Generations: ${(d.cost_summary || {}).generation_attempts || 0}</div></div>`}
+              </div>
+            </div>
+            <div class="pane-col" style="max-height:280px">
+              <div class="col-title"><span>Brand Memory, QA &amp; Performance</span><span>v${(d.memory || {}).version || 1}</span></div>
+              <div class="pane-scroll">
+                <div class="well-box" style="margin-bottom:8px">
+                  <div class="sub"><b>Claims:</b> ${((d.memory || {}).approved_claims || []).length} approved, ${((d.memory || {}).prohibited_claims || []).length} prohibited • <b>Versions:</b> ${(d.brand_versions || []).length}</div>
+                  ${((d.memory || {}).pending_proposals || []).filter(p => p.status === "PENDING_APPROVAL").map(p => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px">
+                      <span class="sub">Proposal ${esc(p.proposal_id)}: ${esc(p.field)} = ${esc(JSON.stringify(p.value))}</span>
+                      <button class="btn btn-gold" data-approve-prop="${esc(p.proposal_id)}">Approve</button>
+                    </div>`).join("")}
+                </div>
+                ${(d.qa_reports || []).slice(0, 2).map(q => `
+                  <div class="prob ${q.publication_ready ? "info" : "error"}">
+                    <b>QA ${esc(q.verdict)} (${q.publication_ready ? "Publication Ready" : "Blocked"})</b>
+                    <div class="sub">Infra: ${(q.infrastructure_health || {}).score ?? "—"}% • Creative: ${(q.creative_quality || {}).score ?? "—"}%</div>
+                  </div>`).join("")}
+                ${(d.analytics || []).slice(0, 2).map(a => `
+                  <div class="prob info">
+                    <b>Analytics (${esc(a.campaign_id)})</b>
+                    <div class="sub">${a.performance_data_supplied ? esc(JSON.stringify(a.performance_metrics)) : "No empirical metrics supplied yet."}</div>
+                  </div>`).join("")}
               </div>
             </div>
           </div>
@@ -2254,6 +2369,54 @@ DASHBOARD_HTML = """<!doctype html>
         }).catch(() => {});
         return;
       }
+      const ovApprove = e.target.closest("[data-ov-approve]");
+      if (ovApprove) {
+        fetch("/api/tasks/approve", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ campaign_id: ovApprove.getAttribute("data-cid"), task_id: ovApprove.getAttribute("data-ov-approve"), decision: "APPROVED" }),
+        }).then(r => r.json()).then(res => {
+          showToast(res.status ? ("Approved -> " + res.status) : (res.error || "Approval failed"));
+          refresh(true);
+        }).catch(() => showToast("Network error approving task"));
+        return;
+      }
+      const ovReject = e.target.closest("[data-ov-reject]");
+      if (ovReject) {
+        fetch("/api/tasks/approve", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ campaign_id: ovReject.getAttribute("data-cid"), task_id: ovReject.getAttribute("data-ov-reject"), decision: "REJECTED", notes: "Rejected in dashboard" }),
+        }).then(r => r.json()).then(res => {
+          showToast(res.status ? ("Rejected -> " + res.status) : (res.error || "Reject failed"));
+          refresh(true);
+        }).catch(() => showToast("Network error rejecting task"));
+        return;
+      }
+      const ovRetry = e.target.closest("[data-ov-retry]");
+      if (ovRetry) {
+        fetch("/api/tasks/retry", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ campaign_id: ovRetry.getAttribute("data-cid"), task_id: ovRetry.getAttribute("data-ov-retry") }),
+        }).then(r => r.json()).then(res => {
+          showToast(res.status ? ("Retried -> " + res.status) : (res.error || "Retry failed"));
+          refresh(true);
+        }).catch(() => showToast("Network error retrying task"));
+        return;
+      }
+      const appProp = e.target.closest("[data-approve-prop]");
+      if (appProp && currentBrand) {
+        fetch("/api/memory/approve", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ brand_id: currentBrand, proposal_id: appProp.getAttribute("data-approve-prop"), decision: "APPROVED" }),
+        }).then(r => r.json()).then(res => {
+          showToast(res.brand_id ? "Memory proposal approved" : (res.error || "Proposal update failed"));
+          refresh(true);
+        }).catch(() => showToast("Network error approving proposal"));
+        return;
+      }
       const fItem = e.target.closest("[data-preview-path]");
       if (fItem && !e.target.closest(".js-copy") && !e.target.closest("[data-del-ref]")) {
         const jumpSec = fItem.getAttribute("data-jump-sec");
@@ -2411,11 +2574,13 @@ def make_handler(workspace_root: str | Path | None = None):
                     return
 
                 ctype, _ = mimetypes.guess_type(str(target))
-                if not ctype or target.suffix.lower() in {".md", ".jsonl", ".ps1", ".srt", ".ass", ".csv"}:
-                    ctype = "text/plain; charset=utf-8" if target.suffix.lower() not in {".html"} else "text/html; charset=utf-8"
+                if not ctype or target.suffix.lower() in {".md", ".jsonl", ".ps1", ".srt", ".ass", ".csv", ".html", ".htm", ".svg"}:
+                    ctype = "text/plain; charset=utf-8"
                 data = target.read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", ctype)
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -2484,7 +2649,12 @@ def make_handler(workspace_root: str | Path | None = None):
                         bid = slugify(body_json.get("brand_id", ""))
                         cat = body_json.get("category", "auto")
                         fname = Path(str(body_json.get("filename", "reference.txt"))).name
-                        raw_bytes = base64.b64decode(body_json.get("content_base64", ""))
+                        try:
+                            raw_bytes = base64.b64decode(body_json.get("content_base64", ""), validate=True)
+                        except Exception as exc:
+                            raise ValueError("Invalid base64 payload in content_base64.") from exc
+                    if not fname or fname in {".", ".."}:
+                        raise ValueError("Valid filename is required.")
                     if cat not in {"auto", "images", "videos", "audio", "competitors", "documents"}:
                         raise ValueError(f"Unsupported upload category: {cat}")
                     ext = Path(fname).suffix.lower()
@@ -2498,6 +2668,8 @@ def make_handler(workspace_root: str | Path | None = None):
                         else:
                             cat = "documents"
                     bdir = resolve_brand_dir(root, bid)
+                    if not (bdir / "brand.json").exists():
+                        raise FileNotFoundError(f"Brand '{bid}' does not exist.")
                     with _BRAND_WRITE_LOCK:
                         wm.init_brand_tree(bdir)
                         dest = resolve_safe_path(bdir / "references" / "user-supplied" / cat, fname)
@@ -2509,6 +2681,8 @@ def make_handler(workspace_root: str | Path | None = None):
                     bid = slugify(body_json.get("brand_id", ""))
                     raw_path = str(body_json.get("local_path", "")).strip()
                     bdir = resolve_brand_dir(root, bid)
+                    if not (bdir / "brand.json").exists():
+                        raise FileNotFoundError(f"Brand '{bid}' does not exist.")
                     sup_root = (bdir / "references" / "user-supplied").resolve()
                     target = Path(raw_path).expanduser().resolve()
                     try:
@@ -2521,14 +2695,15 @@ def make_handler(workspace_root: str | Path | None = None):
                             target.unlink()
                         rel_brand = target.relative_to(bdir.resolve()).as_posix()
                         brand_file = bdir / "brand.json"
-                        brand_data = read_json(brand_file) or {}
-                        refs = brand_data.get("references") or {}
-                        if isinstance(refs, dict):
-                            for k, arr in list(refs.items()):
-                                if isinstance(arr, list):
-                                    refs[k] = [p for p in arr if p != rel_brand]
-                        brand_data["updated_at"] = utc_now_iso()
-                        write_json_atomic(brand_file, brand_data)
+                        with file_lock(brand_file):
+                            brand_data = read_json(brand_file) or {}
+                            refs = brand_data.get("references") or {}
+                            if isinstance(refs, dict):
+                                for k, arr in list(refs.items()):
+                                    if isinstance(arr, list):
+                                        refs[k] = [p for p in arr if p != rel_brand]
+                            brand_data["updated_at"] = utc_now_iso()
+                            write_json_atomic(brand_file, brand_data)
                     res = {"deleted": str(target), "brand_id": bid}
                 elif parsed.path == "/api/references/detect":
                     re_eng = _load_mod("reference_engine", "research-utils/reference_engine.py")
@@ -2571,8 +2746,29 @@ def make_handler(workspace_root: str | Path | None = None):
                     with _BRAND_WRITE_LOCK:
                         cid = body_json.get("campaign_id", "")
                         tid = body_json.get("task_id", "")
-                        dlq_hits = [d for d in te.list_dead_letters(cid, workspace_root=root) if d.get("task_id") == tid]
-                        res = te.replay_dead_letter(cid, tid, workspace_root=root) if dlq_hits else te.start_task(cid, tid, workspace_root=root)
+                        plan = te._load_plan(root, cid)
+                        t_obj = te._find_task(plan, tid)
+                        res = te.replay_dead_letter(cid, tid, workspace_root=root) if t_obj.get("status") == "FAILED" else te.start_task(cid, tid, workspace_root=root)
+                elif parsed.path == "/api/memory/approve":
+                    wm = _load_mod("workspace_manager", "asset-manager/workspace_manager.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = wm.approve_memory_proposal(
+                            body_json.get("brand_id", ""),
+                            body_json.get("proposal_id", ""),
+                            decision=body_json.get("decision", "APPROVED"),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/analytics/import":
+                    ll = _load_mod("learning_loop", "learning_loop.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = ll.analyze_and_record_performance(
+                            body_json.get("brand_id", ""),
+                            body_json.get("campaign_id", ""),
+                            performance_metrics=body_json.get("performance_metrics"),
+                            cta_tested=body_json.get("cta_tested", ""),
+                            messaging_angle=body_json.get("messaging_angle", ""),
+                            workspace_root=root,
+                        )
                 else:
                     self.send_response(404)
                     self.end_headers()

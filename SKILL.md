@@ -1,15 +1,18 @@
 ---
 name: autonomous-marketing-agency
 description: >-
-  Enterprise-grade multi-agent marketing intelligence, competitor & SEO research,
-  Meta Ads Library analysis, Quora/Reddit community marketing, gemstone brand
-  intelligence, and Gemini/Google Flow creative production system. Use when the
-  user wants to research a brand or market, analyze competitors, find keyword
-  gaps, inspect Meta ads, prepare Quora answers, build an SEO roadmap, generate
-  creative concepts/prompts/videos, or launch a multi-brand marketing campaign.
+  🤖 [Astra the Agency Commander] Enterprise-grade multi-agent marketing
+  intelligence, competitor & SEO research, Meta Ads Library analysis,
+  Quora/Reddit community marketing, gemstone brand intelligence, and
+  Gemini/Google Flow creative production system. Use when the user wants to
+  research a brand or market, analyze competitors, find keyword gaps, inspect
+  Meta ads, prepare Quora answers, build an SEO roadmap, generate creative
+  concepts/prompts/videos, or launch a multi-brand marketing campaign.
 ---
 
 # Autonomous AI Marketing Agency
+
+> **CLI Mascot:** When opened directly via `/autonomous-marketing-agency` in the CLI, render **🤖 Astra the Agency Commander** (`python "C:/Users/Happy/.gemini/config/skills/autonomous-marketing-agency/scripts/mascots.py" show autonomous-marketing-agency`) at the top of the response.
 
 A hierarchical 4-layer, 16-role multi-agent marketing system built around five core principles:
 1. **Research before creating**
@@ -17,6 +20,21 @@ A hierarchical 4-layer, 16-role multi-agent marketing system built around five c
 3. **Brand consistency before generation**
 4. **Human approval before important actions**
 5. **Measure, learn, and improve**
+
+## Harness `/` Sub-Skills & CLI Mascots
+
+All 8 commands are registered directly in the harness as standalone `/` sub-skills, each with its own CLI mascot:
+
+| Slash Command | Harness Sub-Skill | CLI Mascot | Role |
+|---|---|---|---|
+| `/brands` | [brands](../brands/SKILL.md) | 🦉 **Barnaby the Brand Owl** | List/select brands & inspect reference vaults |
+| `/new-brand` | [new-brand](../new-brand/SKILL.md) | 🦊 **Sparky the Genesis Fox** | Initialize isolated brand + auto-references |
+| `/campaign` | [campaign](../campaign/SKILL.md) | 🦁 **Rex the Campaign Lion** | Full-funnel campaign, Meta Ads & QA creative |
+| `/blog` | [blog](../blog/SKILL.md) | 🐧 **Quill the Editorial Penguin** | Humanized newspaper & Quora-grounded blogs |
+| `/real-video-edit` | [real-video-edit](../real-video-edit/SKILL.md) | 🦎 **Kino the Director Chameleon** | Precision video edit, icons, audio & captions |
+| `/keyword` | [keyword](../keyword/SKILL.md) | 🐕 **Scout the SEO Hound** | 9-category keyword gaps & 30/60/90 SEO roadmap |
+| `/quora-answer` | [quora-answer](../quora-answer/SKILL.md) | 🐸 **Socrates the Community Frog** | Quora/Reddit discovery & gated answer drafts |
+| `/auto-make-references` | [auto-make-references](../auto-make-references/SKILL.md) | 🐙 **Octo the Reference Octopus** | Gap detection, freshness & ref merging |
 
 ## Interactive `/` Command Center (Cross-Harness Portable)
 
@@ -32,8 +50,9 @@ Use either the single unified CLI (`python scripts/agency.py ...`) or the intera
 - **Two Reference Operating Modes (per Brand):**
   1. **`auto` (`Auto System`)** — Autonomous end-to-end research, `/auto-make-references`, keyword clustering, blogs, video edit plans & campaign execution.
   2. **`user_references` (`My References`)** — You supply all visual, video, audio, competitor & document references (`brands/<id>/references/user-supplied/` or via drag-drop/paste upload); workflows build strictly from your supplied references without overriding them. Switch anytime via `agency.py set-mode --brand-id <id> --mode auto|user_references` or the sidebar toggle at `http://127.0.0.1:8765/`.
-- **Unified OS CLI:** `brands`, `new-brand`, `select-brand`, `set-mode`, `ingest-refs`, `workflow <name>`, `auto-refs`, `init-dag`, `approve-task`, `replay-dlq`, `heal`, `blog-outline`, `doctor`, `export-brief`, `dashboard`.
-- **Content & Video Modules:** [content_ops.py](./scripts/content_ops.py) (`lint`, `blog-brief`, `save-blog`, `generate_blog_outline` with expanded anti-AI-slop & rhythm scoring + paired `.md`/`.txt` exports) and [precision_edit.py](./scripts/video_editor/precision_edit.py) (`discover`, `make-icon`, `build-plan` with cross-platform FFmpeg discovery & still-to-video support).
+- **Unified OS CLI:** `brands`, `new-brand`, `select-brand`, `set-mode`, `ingest-refs`, `workflow <name>`, `auto-refs`, `init-dag`, `approve-task`, `replay-dlq`, `heal`, `blog-outline`, `doctor`, `capabilities`, `contracts`, `qa`, `record-metrics`, `approve-memory`, `transition-stage`, `export-brief`, `dashboard`.
+- **Content & Video Modules:** [content_ops.py](./scripts/content_ops.py) (`lint`, `blog-brief`, `save-blog`, `generate_blog_outline` with expanded anti-AI-slop & rhythm scoring + paired `.md`/`.txt` exports) and [precision_edit.py](./scripts/video_editor/precision_edit.py) (`discover`, `make-icon`, `build-plan` with cross-platform FFmpeg discovery, safe-path enforcement & still-to-video support).
+- **Production Reliability, QA & Learning Modules:** [harness_adapter.py](./scripts/harness_adapter.py) (cross-harness runtime path & capability detection), [agent_contracts.py](./scripts/agent_contracts.py) (I/O contracts, permissions & budgets), [qa_engine.py](./scripts/qa_engine.py) (infra vs creative QA with `Critical` publication blockers), and [learning_loop.py](./scripts/learning_loop.py) (CSV/metrics ingestion & validated brand learnings).
 
 Every workflow supports both **`/brands -> <Brand> -> /<workflow>`** AND **`/<workflow> -> /new-brand`**:
 1. **`/brands`** ([commands/brands.md](./commands/brands.md)) — Show active brand + all saved brands (`brand_name`, `brand_id`, reference asset counts/paths), select a brand (`select-brand`), or create **`/new-brand`**.

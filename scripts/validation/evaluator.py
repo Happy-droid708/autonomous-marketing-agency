@@ -15,16 +15,9 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from agency_core import read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso
-from content_ops import lint_humanized_copy
+from content_ops import FABRICATED_STAT_RE as FABRICATED_METRIC_RE, lint_humanized_copy
 from security.sanitizer import SECRET_PATTERNS, detect_prompt_injection
 from validation.schema_validator import SCHEMAS_DIR, validate_against_schema, validate_domain_rules
-
-
-FABRICATED_METRIC_RE = re.compile(
-    r"\b(?:lighthouse\s+score\s*(?:is|of|:)\s*\d+|domain\s+rating\s*(?:is|of|:)\s*\d+|"
-    r"monthly\s+search\s+volume\s*(?:is|of|:)\s*\d+|estimated\s+monthly\s+traffic\s*(?:is|of|:)\s*\d+)\b",
-    re.IGNORECASE,
-)
 
 
 def _load_ref_engine():
@@ -104,7 +97,7 @@ def evaluate_brand_workspace(brand_id: str, workspace_root: str | Path | None = 
             for s_name, pat in SECRET_PATTERNS:
                 if pat.search(text):
                     secret_hits.append(f"{file_path.name} matched {s_name}")
-            if file_path.suffix.lower() == ".md" and FABRICATED_METRIC_RE.search(text):
+            if file_path.suffix.lower() in {".md", ".txt"} and FABRICATED_METRIC_RE.search(text):
                 fabricated_hits.append(f"{file_path.name} contains unverified numeric SEO/traffic claim")
             inj = detect_prompt_injection(text)
             if inj:
@@ -127,6 +120,11 @@ def evaluate_brand_workspace(brand_id: str, workspace_root: str | Path | None = 
             schema_errors.append(f"{label}: {e}")
 
     _check_schema("brand.schema.json", brand, "brand.json")
+    mem_obj = read_json(brand_dir / "memory" / "brand-memory.json")
+    if mem_obj is not None:
+        _check_schema("brand-memory.schema.json", mem_obj, "brand-memory.json")
+        if mem_obj.get("brand_id") != norm_brand or mem_obj.get("isolation_scope") != f"brand:{norm_brand}":
+            contamination_hits.append("brand-memory.json isolation_scope mismatch")
     for p in sorted(comp_dir.glob("*.json")) if comp_dir.exists() else []:
         obj = read_json(p)
         if obj is not None:

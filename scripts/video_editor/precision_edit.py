@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -137,7 +138,7 @@ def write_captions(
         ass_events.append(f"Dialogue: 0,{_fmt_ass_time(start)},{_fmt_ass_time(end)},Default,,0,0,0,,{ass_text}")
 
     srt_path = cap_dir / f"{slug}-{platform}.srt"
-    srt_path.write_text("\n".join(srt_lines), encoding="utf-8")
+    write_text_atomic(srt_path, "\n".join(srt_lines))
 
     ass_header = f"""[Script Info]
 ScriptType: v4.00+
@@ -153,7 +154,7 @@ Style: Default,Arial,58,{_hex_to_ass_bgr(primary_hex)},{_hex_to_ass_bgr(highligh
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     ass_path = cap_dir / f"{slug}-{platform}.ass"
-    ass_path.write_text(ass_header + "\n".join(ass_events) + "\n", encoding="utf-8")
+    write_text_atomic(ass_path, ass_header + "\n".join(ass_events) + "\n")
     return srt_path, ass_path
 
 
@@ -254,9 +255,33 @@ def generate_motion_icon(
     return out_path
 
 
+_SAFE_EXPR_RE = re.compile(r"^[0-9a-zA-Z_+\-*/(). ]{1,64}$")
+
+
+def _safe_overlay_expr(value: Any, default: str) -> str:
+    s = str(value if value is not None else default).strip()
+    if not _SAFE_EXPR_RE.match(s):
+        raise ValueError(f"Unsafe FFmpeg overlay expression rejected: {s!r}")
+    return s
+
+
+def _resolve_media_path(brand_dir: Path, ve_dir: Path, rel_path: str) -> Path:
+    if not rel_path or not isinstance(rel_path, str):
+        raise ValueError("Media path must be a non-empty relative string.")
+    p = Path(rel_path)
+    if p.is_absolute():
+        raise PermissionError(f"Absolute paths are not permitted in edit plans: {rel_path}")
+    cand_brand = resolve_safe_path(brand_dir, rel_path)
+    if cand_brand.exists():
+        return cand_brand
+    return resolve_safe_path(ve_dir, rel_path)
+
+
 def build_ffmpeg_command(plan: dict[str, Any], brand_dir: Path) -> list[str]:
     """Compile a precision FFmpeg CLI command for stock concatenation, overlays, audio ducking, and captions."""
     platform = plan.get("platform", "instagram-reels")
+    if platform not in PLATFORM_PRESETS:
+        raise ValueError(f"Unsupported platform {platform!r}; choose from {sorted(PLATFORM_PRESETS)}")
     preset = PLATFORM_PRESETS[platform]
     w, h, fps = preset["width"], preset["height"], preset["fps"]
     lufs = preset["target_lufs"]
@@ -276,17 +301,16 @@ def build_ffmpeg_command(plan: dict[str, Any], brand_dir: Path) -> list[str]:
 
     clip_labels: list[str] = []
     for c in clips:
-        raw_c = Path(c["path"])
-        src_path = resolve_safe_path(brand_dir, str(raw_c)) if (brand_dir / raw_c).exists() else resolve_safe_path(ve_dir, str(raw_c))
+        src_path = _resolve_media_path(brand_dir, ve_dir, str(c["path"]))
         src = str(src_path)
         is_still = src_path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}
         if is_still:
-            cmd.extend(["-loop", "1", "-t", str(c.get("duration") or 3.0)])
+            cmd.extend(["-loop", "1", "-t", str(float(c.get("duration") or 3.0))])
         else:
             if c.get("start") is not None:
-                cmd.extend(["-ss", str(c["start"])])
+                cmd.extend(["-ss", str(float(c["start"]))])
             if c.get("duration") is not None:
-                cmd.extend(["-t", str(c["duration"])])
+                cmd.extend(["-t", str(float(c["duration"]))])
         cmd.extend(["-i", src])
         lbl = f"v{input_idx}"
         filter_parts.append(
@@ -305,11 +329,11 @@ def build_ffmpeg_command(plan: dict[str, Any], brand_dir: Path) -> list[str]:
         raise ValueError("Edit plan must include at least one stock_clips entry.")
 
     for o_idx, ov in enumerate(overlays):
-        ov_src = str((ve_dir / ov["path"]).resolve())
+        ov_src = str(_resolve_media_path(brand_dir, ve_dir, str(ov["path"])))
         cmd.extend(["-loop", "1", "-i", ov_src])
         ov_w = int(ov.get("width", 220))
-        x_expr = str(ov.get("x", "(W-w)/2"))
-        y_expr = str(ov.get("y", "160"))
+        x_expr = _safe_overlay_expr(ov.get("x"), "(W-w)/2")
+        y_expr = _safe_overlay_expr(ov.get("y"), "160")
         t_start = float(ov.get("start", 0.0))
         t_end = float(ov.get("end", 4.0))
         scaled = f"ov{o_idx}"
@@ -322,7 +346,8 @@ def build_ffmpeg_command(plan: dict[str, Any], brand_dir: Path) -> list[str]:
         input_idx += 1
 
     if ass_rel:
-        ass_abs = str((ve_dir / ass_rel).resolve()).replace("\\", "/").replace(":", "\\:")
+        ass_resolved = _resolve_media_path(brand_dir, ve_dir, str(ass_rel))
+        ass_abs = str(ass_resolved).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
         filter_parts.append(f"[{current_v}]subtitles='{ass_abs}'[vout]")
         current_v = "vout"
 
@@ -330,10 +355,10 @@ def build_ffmpeg_command(plan: dict[str, Any], brand_dir: Path) -> list[str]:
     audio_map = None
     if vo_rel and bgm_rel:
         vo_idx = input_idx
-        cmd.extend(["-i", str((ve_dir / vo_rel).resolve())])
+        cmd.extend(["-i", str(_resolve_media_path(brand_dir, ve_dir, str(vo_rel)))])
         input_idx += 1
         bgm_idx = input_idx
-        cmd.extend(["-stream_loop", "-1", "-i", str((ve_dir / bgm_rel).resolve())])
+        cmd.extend(["-stream_loop", "-1", "-i", str(_resolve_media_path(brand_dir, ve_dir, str(bgm_rel)))])
         input_idx += 1
         filter_parts.append(
             f"[{vo_idx}:a]highpass=f=80,acompressor=threshold=-18dB:ratio=3:attack=5:release=80,"
@@ -347,7 +372,7 @@ def build_ffmpeg_command(plan: dict[str, Any], brand_dir: Path) -> list[str]:
         audio_map = "[aout]"
     elif vo_rel:
         vo_idx = input_idx
-        cmd.extend(["-i", str((ve_dir / vo_rel).resolve())])
+        cmd.extend(["-i", str(_resolve_media_path(brand_dir, ve_dir, str(vo_rel)))])
         input_idx += 1
         filter_parts.append(
             f"[{vo_idx}:a]highpass=f=80,acompressor=threshold=-18dB:ratio=3:attack=5:release=80,"
@@ -356,7 +381,7 @@ def build_ffmpeg_command(plan: dict[str, Any], brand_dir: Path) -> list[str]:
         audio_map = "[aout]"
     elif bgm_rel:
         bgm_idx = input_idx
-        cmd.extend(["-stream_loop", "-1", "-i", str((ve_dir / bgm_rel).resolve())])
+        cmd.extend(["-stream_loop", "-1", "-i", str(_resolve_media_path(brand_dir, ve_dir, str(bgm_rel)))])
         input_idx += 1
         filter_parts.append(f"[{bgm_idx}:a]volume=0.35,loudnorm=I={lufs}:TP=-1.5:LRA=11[aout]")
         audio_map = "[aout]"
@@ -367,8 +392,9 @@ def build_ffmpeg_command(plan: dict[str, Any], brand_dir: Path) -> list[str]:
     else:
         cmd.append("-an")
 
-    out_abs = str((ve_dir / out_rel).resolve())
-    Path(out_abs).parent.mkdir(parents=True, exist_ok=True)
+    out_path_safe = resolve_safe_path(ve_dir, str(out_rel))
+    out_abs = str(out_path_safe)
+    out_path_safe.parent.mkdir(parents=True, exist_ok=True)
     cmd.extend(
         [
             "-c:v",

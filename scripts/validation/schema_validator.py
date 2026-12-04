@@ -100,6 +100,13 @@ def validate_domain_rules(schema_name: str, data: dict[str, Any]) -> list[str]:
         reviewer = (data.get("reviewer_agent") or "").strip().lower()
         if creator and reviewer and creator == reviewer:
             errors.append("Policy violation: creator_agent and reviewer_agent must not be identical.")
+        findings = data.get("findings") or []
+        has_critical = any(
+            isinstance(f, dict) and str(f.get("severity", "")).lower() == "critical"
+            for f in findings
+        )
+        if has_critical and (data.get("verdict") == "PASS" or data.get("publication_ready") is True):
+            errors.append("Policy violation: Critical QA finding blocks PASS and publication_ready status.")
 
     if schema_name == "keyword.schema.json":
         if data.get("volume_status") == "unavailable_no_tool" and data.get("measured_volume") is not None:

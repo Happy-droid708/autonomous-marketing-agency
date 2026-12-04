@@ -16,6 +16,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from agency_core import (
     append_jsonl,
+    file_lock,
     read_json,
     record_workspace_hint,
     resolve_brand_dir,
@@ -245,19 +246,51 @@ def init_brand_tree(brand_dir: Path) -> list[str]:
         write_json_atomic(db_path, {"updated_at": utc_now_iso(), "ads": []})
     mem_path = brand_dir / "memory" / "brand-memory.json"
     if not mem_path.exists():
-        write_json_atomic(
-            mem_path,
-            {
-                "brand_id": brand_dir.name,
-                "isolation_scope": f"brand:{brand_dir.name}",
-                "positioning_notes": [],
-                "audience_segments": [],
-                "key_learnings": [],
-                "workflow_history": [],
-                "updated_at": utc_now_iso(),
-            },
-        )
+        write_json_atomic(mem_path, _default_brand_memory(brand_dir.name))
     return _write_reference_readmes(brand_dir)
+
+
+def _default_brand_memory(brand_id: str) -> dict[str, Any]:
+    """Return initial versioned, structured brand memory preserving backward-compatible keys."""
+    now = utc_now_iso()
+    return {
+        "brand_id": brand_id,
+        "version": 1,
+        "isolation_scope": f"brand:{brand_id}",
+        "brand_identity": {},
+        "positioning_notes": [],
+        "products_services": [],
+        "audience_segments": [],
+        "tone_of_voice": [],
+        "approved_claims": [],
+        "prohibited_claims": [],
+        "visual_identity": {},
+        "approved_assets": [],
+        "reference_materials": [],
+        "competitor_intelligence": [],
+        "campaign_history": [],
+        "rejected_concepts": [],
+        "performance_learnings": [],
+        "key_learnings": [],
+        "user_preferences": {},
+        "temporary_context": {},
+        "pending_proposals": [],
+        "conflicts": [],
+        "provenance": [],
+        "workflow_history": [],
+        "updated_at": now,
+    }
+
+
+def _upgrade_brand_memory(mem: dict[str, Any], brand_id: str) -> dict[str, Any]:
+    """Non-destructively upgrade legacy brand-memory.json in memory without losing existing fields."""
+    base = _default_brand_memory(brand_id)
+    for k, v in base.items():
+        if k not in mem:
+            mem[k] = v
+    if not mem.get("version"):
+        mem["version"] = 1
+    return mem
 
 
 def _write_reference_readmes(brand_dir: Path) -> list[str]:
@@ -325,8 +358,7 @@ def _write_reference_readmes(brand_dir: Path) -> list[str]:
     }
     for path, content in guides.items():
         if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
+            write_text_atomic(path, content)
             created.append(str(path))
     return created
 
@@ -466,6 +498,26 @@ def get_active_brand(workspace_root: str | Path | None = None) -> dict[str, Any]
     return state
 
 
+CRITICAL_MEMORY_FIELDS = {"approved_claims", "prohibited_claims", "brand_identity"}
+
+
+def _save_memory_snapshot(brand_dir: Path, mem: dict[str, Any]) -> None:
+    """Persist previous version snapshot into history/ before incrementing version."""
+    prev_ver = int(mem.get("version") or 1)
+    hist_dir = brand_dir / "history"
+    hist_dir.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(hist_dir / f"memory-v{prev_ver}.json", mem)
+    mem["version"] = prev_ver + 1
+
+
+def _append_unique_str(bucket: list[str], value: str) -> bool:
+    clean = redact_secrets(value.strip())
+    if clean and clean not in bucket:
+        bucket.append(clean)
+        return True
+    return False
+
+
 def update_brand_memory(
     brand_id: str,
     *,
@@ -473,9 +525,22 @@ def update_brand_memory(
     audience_segment: str | None = None,
     learning: str | None = None,
     workflow_event: dict[str, Any] | None = None,
+    approved_claim: str | None = None,
+    prohibited_claim: str | None = None,
+    rejected_concept: dict[str, Any] | None = None,
+    performance_learning: dict[str, Any] | None = None,
+    brand_identity_patch: dict[str, Any] | None = None,
+    user_preference: dict[str, Any] | None = None,
+    temporary_context_patch: dict[str, Any] | None = None,
+    product_or_service: str | None = None,
+    tone_note: str | None = None,
+    competitor_note: str | None = None,
+    source: str = "system",
+    confidence: str = "MEDIUM",
+    approve_critical_change: bool = False,
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Append deduplicated insights or workflow runs to brands/<brand_id>/memory/brand-memory.json."""
+    """Append deduplicated, versioned, provenance-tracked insights to brands/<brand_id>/memory/brand-memory.json."""
     root = resolve_workspace(workspace_root)
     norm_brand = slugify(brand_id)
     brand_dir = resolve_brand_dir(root, norm_brand)
@@ -483,54 +548,278 @@ def update_brand_memory(
         raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
     init_brand_tree(brand_dir)
     mem_path = brand_dir / "memory" / "brand-memory.json"
-    mem = read_json(
-        mem_path,
-        default={
-            "brand_id": norm_brand,
-            "isolation_scope": f"brand:{norm_brand}",
-            "positioning_notes": [],
-            "audience_segments": [],
-            "key_learnings": [],
-            "workflow_history": [],
-            "updated_at": utc_now_iso(),
-        },
-    )
-    if positioning_note:
-        clean = redact_secrets(positioning_note.strip())
-        if clean and clean not in mem["positioning_notes"]:
-            mem["positioning_notes"].append(clean)
-    if audience_segment:
-        clean = redact_secrets(audience_segment.strip())
-        if clean and clean not in mem["audience_segments"]:
-            mem["audience_segments"].append(clean)
-    if learning:
-        clean = redact_secrets(learning.strip())
-        if clean and clean not in mem["key_learnings"]:
-            mem["key_learnings"].append(clean)
-    if workflow_event:
-        entry = {"timestamp": utc_now_iso(), **workflow_event}
-        mem["workflow_history"].append(entry)
-    mem["updated_at"] = utc_now_iso()
-    write_json_atomic(mem_path, mem)
 
-    # Also keep a human-readable markdown snapshot
-    md_lines = [
-        f"# Persistent Brand Memory — {norm_brand}",
-        f"Isolation Scope: `brand:{norm_brand}` | Updated: {mem['updated_at']}",
-        "",
-        "## Positioning Notes",
-        *([f"- {x}" for x in mem["positioning_notes"]] or ["- _None recorded yet_"]),
-        "",
-        "## Audience Segments",
-        *([f"- {x}" for x in mem["audience_segments"]] or ["- _None recorded yet_"]),
-        "",
-        "## Key Learnings",
-        *([f"- {x}" for x in mem["key_learnings"]] or ["- _None recorded yet_"]),
-        "",
-        "## Workflow History",
-        *([f"- `{w.get('timestamp')}` **{w.get('workflow')}**: {w.get('summary', '')}" for w in mem["workflow_history"][-20:]] or ["- _None yet_"]),
+    with file_lock(mem_path):
+        mem = _upgrade_brand_memory(read_json(mem_path, default={}) or {}, norm_brand)
+        now = utc_now_iso()
+        changed_critical = False
+        changed_any = False
+
+        # Snapshot prior version if any structural content exists
+        if any([positioning_note, audience_segment, learning, approved_claim, prohibited_claim, rejected_concept, performance_learning, brand_identity_patch]):
+            _save_memory_snapshot(brand_dir, mem)
+
+        def _log_prov(field: str, val: Any, approved_flag: bool = True) -> None:
+            mem.setdefault("provenance", []).append({
+                "field": field,
+                "value_summary": redact_secrets(str(val))[:240],
+                "source": redact_secrets(source),
+                "confidence": confidence,
+                "added_at": now,
+                "approved": approved_flag,
+            })
+            mem["provenance"] = mem["provenance"][-200:]
+
+        if positioning_note and _append_unique_str(mem["positioning_notes"], positioning_note):
+            _log_prov("positioning_notes", positioning_note)
+            changed_any = True
+        if audience_segment and _append_unique_str(mem["audience_segments"], audience_segment):
+            _log_prov("audience_segments", audience_segment)
+            changed_any = True
+        if learning and _append_unique_str(mem["key_learnings"], learning):
+            _log_prov("key_learnings", learning)
+            changed_any = True
+        if product_or_service and _append_unique_str(mem["products_services"], product_or_service):
+            _log_prov("products_services", product_or_service)
+            changed_any = True
+        if tone_note and _append_unique_str(mem["tone_of_voice"], tone_note):
+            _log_prov("tone_of_voice", tone_note)
+            changed_any = True
+        if competitor_note and _append_unique_str(mem["competitor_intelligence"], competitor_note):
+            _log_prov("competitor_intelligence", competitor_note)
+            changed_any = True
+
+        # Critical memory mutations require explicit approval or enter pending_proposals
+        if approved_claim:
+            clean_c = redact_secrets(approved_claim.strip())
+            if clean_c in mem["prohibited_claims"]:
+                mem.setdefault("conflicts", []).append({
+                    "field": "approved_claims",
+                    "incoming": clean_c,
+                    "conflicts_with": "prohibited_claims",
+                    "resolution": "blocked_by_prohibited_claims" if not approve_critical_change else "pending_override",
+                    "detected_at": now,
+                })
+            if approve_critical_change:
+                if clean_c in mem["prohibited_claims"]:
+                    mem["prohibited_claims"] = [x for x in mem["prohibited_claims"] if x != clean_c]
+                if _append_unique_str(mem["approved_claims"], clean_c):
+                    _log_prov("approved_claims", clean_c, True)
+                changed_critical = True
+            else:
+                mem.setdefault("pending_proposals", []).append({
+                    "proposal_id": f"prop-{len(mem.get('pending_proposals', [])) + 1}",
+                    "field": "approved_claims",
+                    "value": clean_c,
+                    "source": redact_secrets(source),
+                    "status": "PENDING_APPROVAL",
+                    "proposed_at": now,
+                })
+
+        if prohibited_claim:
+            clean_p = redact_secrets(prohibited_claim.strip())
+            if clean_p in mem["approved_claims"]:
+                mem.setdefault("conflicts", []).append({
+                    "field": "prohibited_claims",
+                    "incoming": clean_p,
+                    "conflicts_with": "approved_claims",
+                    "resolution": "requires_explicit_approval" if not approve_critical_change else "moved_to_prohibited",
+                    "detected_at": now,
+                })
+            if approve_critical_change:
+                if clean_p in mem["approved_claims"]:
+                    mem["approved_claims"] = [x for x in mem["approved_claims"] if x != clean_p]
+                if _append_unique_str(mem["prohibited_claims"], clean_p):
+                    _log_prov("prohibited_claims", clean_p, True)
+                changed_critical = True
+            else:
+                mem.setdefault("pending_proposals", []).append({
+                    "proposal_id": f"prop-{len(mem.get('pending_proposals', [])) + 1}",
+                    "field": "prohibited_claims",
+                    "value": clean_p,
+                    "source": redact_secrets(source),
+                    "status": "PENDING_APPROVAL",
+                    "proposed_at": now,
+                })
+
+        if brand_identity_patch:
+            if approve_critical_change:
+                for k, v in brand_identity_patch.items():
+                    old_val = mem["brand_identity"].get(k)
+                    if old_val is not None and old_val != v:
+                        mem.setdefault("conflicts", []).append({
+                            "field": f"brand_identity.{k}",
+                            "previous": old_val,
+                            "incoming": v,
+                            "resolution": "explicit_approved_overwrite",
+                            "detected_at": now,
+                        })
+                    mem["brand_identity"][k] = redact_secrets(v) if isinstance(v, str) else v
+                _log_prov("brand_identity", brand_identity_patch, True)
+                changed_critical = True
+            else:
+                mem.setdefault("pending_proposals", []).append({
+                    "proposal_id": f"prop-{len(mem.get('pending_proposals', [])) + 1}",
+                    "field": "brand_identity",
+                    "value": brand_identity_patch,
+                    "source": redact_secrets(source),
+                    "status": "PENDING_APPROVAL",
+                    "proposed_at": now,
+                })
+
+        if rejected_concept:
+            entry = {
+                "recorded_at": now,
+                "concept": redact_secrets(str(rejected_concept.get("concept", ""))),
+                "reason": redact_secrets(str(rejected_concept.get("reason", ""))),
+                "campaign_id": str(rejected_concept.get("campaign_id", "")),
+            }
+            mem.setdefault("rejected_concepts", []).append(entry)
+            _log_prov("rejected_concepts", entry["concept"])
+            changed_any = True
+
+        if performance_learning:
+            if not performance_learning.get("validated"):
+                raise ValueError("Performance learnings may only be stored after validation (validated=True).")
+            entry = {"recorded_at": now, **performance_learning}
+            mem.setdefault("performance_learnings", []).append(entry)
+            if performance_learning.get("summary"):
+                _append_unique_str(mem["key_learnings"], str(performance_learning["summary"]))
+            _log_prov("performance_learnings", performance_learning.get("summary", "validated_learning"))
+            changed_any = True
+
+        if user_preference:
+            mem.setdefault("user_preferences", {}).update(user_preference)
+            changed_any = True
+
+        if temporary_context_patch:
+            mem.setdefault("temporary_context", {}).update(temporary_context_patch)
+            changed_any = True
+
+        if workflow_event:
+            entry = {"timestamp": now, **workflow_event}
+            mem.setdefault("workflow_history", []).append(entry)
+            changed_any = True
+
+        if changed_critical or changed_any or workflow_event:
+            mem["updated_at"] = now
+        else:
+            mem["updated_at"] = now
+        write_json_atomic(mem_path, mem)
+
+        md_lines = [
+            f"# Persistent Brand Memory — {norm_brand} (v{mem.get('version', 1)})",
+            f"Isolation Scope: `brand:{norm_brand}` | Updated: {mem['updated_at']}",
+            "",
+            "## Positioning Notes",
+            *([f"- {x}" for x in mem["positioning_notes"]] or ["- _None recorded yet_"]),
+            "",
+            "## Audience Segments",
+            *([f"- {x}" for x in mem["audience_segments"]] or ["- _None recorded yet_"]),
+            "",
+            "## Approved Claims",
+            *([f"- {x}" for x in mem.get("approved_claims", [])] or ["- _None approved yet_"]),
+            "",
+            "## Prohibited Claims",
+            *([f"- {x}" for x in mem.get("prohibited_claims", [])] or ["- _None recorded yet_"]),
+            "",
+            "## Key Learnings",
+            *([f"- {x}" for x in mem["key_learnings"]] or ["- _None recorded yet_"]),
+            "",
+            "## Rejected Concepts (Do Not Repeat)",
+            *([f"- {r.get('concept')} — {r.get('reason')}" for r in mem.get("rejected_concepts", [])[-10:]] or ["- _None recorded_"]),
+            "",
+            "## Workflow History",
+            *([f"- `{w.get('timestamp')}` **{w.get('workflow')}**: {w.get('summary', '')}" for w in mem["workflow_history"][-20:]] or ["- _None yet_"]),
+        ]
+        write_text_atomic(brand_dir / "memory" / "brand-memory.md", "\n".join(md_lines) + "\n")
+    return mem
+
+
+def approve_memory_proposal(
+    brand_id: str,
+    proposal_id: str,
+    *,
+    decision: str = "APPROVED",
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Approve or reject a pending critical brand-memory change proposal."""
+    if decision not in {"APPROVED", "REJECTED"}:
+        raise ValueError("decision must be APPROVED or REJECTED")
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    brand_dir = resolve_brand_dir(root, norm_brand)
+    mem_path = brand_dir / "memory" / "brand-memory.json"
+    with file_lock(mem_path):
+        mem = _upgrade_brand_memory(read_json(mem_path, default={}) or {}, norm_brand)
+        proposals = mem.get("pending_proposals", [])
+        target = next((p for p in proposals if p.get("proposal_id") == proposal_id), None)
+        if not target:
+            raise KeyError(f"Proposal '{proposal_id}' not found for brand '{norm_brand}'")
+        target["status"] = decision
+        target["resolved_at"] = utc_now_iso()
+        write_json_atomic(mem_path, mem)
+
+    if decision == "APPROVED":
+        field = target.get("field")
+        val = target.get("value")
+        if field == "approved_claims":
+            return update_brand_memory(norm_brand, approved_claim=str(val), source=target.get("source", "proposal"), approve_critical_change=True, workspace_root=root)
+        if field == "prohibited_claims":
+            return update_brand_memory(norm_brand, prohibited_claim=str(val), source=target.get("source", "proposal"), approve_critical_change=True, workspace_root=root)
+        if field == "brand_identity" and isinstance(val, dict):
+            return update_brand_memory(norm_brand, brand_identity_patch=val, source=target.get("source", "proposal"), approve_critical_change=True, workspace_root=root)
+    return mem
+
+
+def query_brand_memory(
+    brand_id: str,
+    query: str = "",
+    *,
+    fields: list[str] | None = None,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Selective, brand-isolated retrieval from structured brand memory."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    mem_path = resolve_brand_dir(root, norm_brand) / "memory" / "brand-memory.json"
+    mem = _upgrade_brand_memory(read_json(mem_path, default={}) or {}, norm_brand)
+    terms = [t.lower() for t in query.split() if t.strip()]
+    selected_fields = fields or [
+        "brand_identity",
+        "positioning_notes",
+        "products_services",
+        "audience_segments",
+        "tone_of_voice",
+        "approved_claims",
+        "prohibited_claims",
+        "rejected_concepts",
+        "performance_learnings",
+        "key_learnings",
+        "temporary_context",
     ]
-    write_text_atomic(brand_dir / "memory" / "brand-memory.md", "\n".join(md_lines) + "\n")
+    out: dict[str, Any] = {"brand_id": norm_brand, "version": mem.get("version", 1), "isolation_scope": f"brand:{norm_brand}", "results": {}}
+    for f in selected_fields:
+        val = mem.get(f)
+        if not terms:
+            out["results"][f] = val
+        elif isinstance(val, list):
+            out["results"][f] = [item for item in val if any(t in json.dumps(item, ensure_ascii=False).lower() for t in terms)]
+        elif isinstance(val, dict):
+            out["results"][f] = {k: v for k, v in val.items() if any(t in f"{k} {v}".lower() for t in terms)}
+    return out
+
+
+def clear_temporary_context(brand_id: str, workspace_root: str | Path | None = None) -> dict[str, Any]:
+    """Clear temporary project context from brand memory without touching durable memory."""
+    root = resolve_workspace(workspace_root)
+    norm_brand = slugify(brand_id)
+    mem_path = resolve_brand_dir(root, norm_brand) / "memory" / "brand-memory.json"
+    with file_lock(mem_path):
+        mem = _upgrade_brand_memory(read_json(mem_path, default={}) or {}, norm_brand)
+        mem["temporary_context"] = {}
+        mem["updated_at"] = utc_now_iso()
+        write_json_atomic(mem_path, mem)
     return mem
 
 
@@ -565,54 +854,55 @@ def create_brand(
 
     now = utc_now_iso()
     brand_file = brand_dir / "brand.json"
-    existing = read_json(brand_file) or {}
-    if existing:
-        prev_ver = int(existing.get("version", 1))
-        write_json_atomic(brand_dir / "history" / f"brand-v{prev_ver}.json", existing)
-        next_ver = prev_ver + 1
-    else:
-        next_ver = 1
+    with file_lock(brand_file):
+        existing = read_json(brand_file) or {}
+        if existing:
+            prev_ver = int(existing.get("version", 1))
+            write_json_atomic(brand_dir / "history" / f"brand-v{prev_ver}.json", existing)
+            next_ver = prev_ver + 1
+        else:
+            next_ver = 1
 
-    chosen_mode = reference_mode or existing.get("reference_mode") or "auto"
-    if chosen_mode not in {"auto", "user_references"}:
-        raise ValueError("reference_mode must be 'auto' or 'user_references'")
+        chosen_mode = reference_mode or existing.get("reference_mode") or "auto"
+        if chosen_mode not in {"auto", "user_references"}:
+            raise ValueError("reference_mode must be 'auto' or 'user_references'")
 
-    brand_data: dict[str, Any] = {
-        "brand_id": brand_id,
-        "version": next_ver,
-        "brand_name": brand_name,
-        "industry": industry,
-        "sub_niche": sub_niche or existing.get("sub_niche", ""),
-        "website_url": website_url or existing.get("website_url", ""),
-        "reference_mode": chosen_mode,
-        "isolation_scope": f"brand:{brand_id}",
-        "identity": {
-            "mission": existing.get("identity", {}).get("mission", ""),
-            "value_proposition": value_proposition or existing.get("identity", {}).get("value_proposition", ""),
-            "differentiators": existing.get("identity", {}).get("differentiators", []),
-            "tone_of_voice": tone_of_voice or existing.get("identity", {}).get("tone_of_voice", []),
-            "target_regions": existing.get("identity", {}).get("target_regions", []),
-        },
-        "colours": {
-            "primary": colours_primary or existing.get("colours", {}).get("primary", []),
-            "secondary": existing.get("colours", {}).get("secondary", []),
-            "accent": existing.get("colours", {}).get("accent", []),
-        },
-        "typography": {
-            "headings": typography_headings or existing.get("typography", {}).get("headings", ""),
-            "body": typography_body or existing.get("typography", {}).get("body", ""),
-        },
-        "logos": existing.get("logos", []),
-        "products": existing.get("products", []),
-        "guidelines": existing.get("guidelines", []),
-        "approved_assets": existing.get("approved_assets", []),
-        "references": existing.get("references", {"images": [], "videos": [], "audio": [], "competitors": [], "blogs": []}),
-        "research_dates": existing.get("research_dates", {}),
-        "created_at": existing.get("created_at", now),
-        "updated_at": now,
-    }
-    _validate_or_raise("brand.schema.json", brand_data)
-    write_json_atomic(brand_file, brand_data)
+        brand_data: dict[str, Any] = {
+            "brand_id": brand_id,
+            "version": next_ver,
+            "brand_name": brand_name,
+            "industry": industry,
+            "sub_niche": sub_niche or existing.get("sub_niche", ""),
+            "website_url": website_url or existing.get("website_url", ""),
+            "reference_mode": chosen_mode,
+            "isolation_scope": f"brand:{brand_id}",
+            "identity": {
+                "mission": existing.get("identity", {}).get("mission", ""),
+                "value_proposition": value_proposition or existing.get("identity", {}).get("value_proposition", ""),
+                "differentiators": existing.get("identity", {}).get("differentiators", []),
+                "tone_of_voice": tone_of_voice or existing.get("identity", {}).get("tone_of_voice", []),
+                "target_regions": existing.get("identity", {}).get("target_regions", []),
+            },
+            "colours": {
+                "primary": colours_primary or existing.get("colours", {}).get("primary", []),
+                "secondary": existing.get("colours", {}).get("secondary", []),
+                "accent": existing.get("colours", {}).get("accent", []),
+            },
+            "typography": {
+                "headings": typography_headings or existing.get("typography", {}).get("headings", ""),
+                "body": typography_body or existing.get("typography", {}).get("body", ""),
+            },
+            "logos": existing.get("logos", []),
+            "products": existing.get("products", []),
+            "guidelines": existing.get("guidelines", []),
+            "approved_assets": existing.get("approved_assets", []),
+            "references": existing.get("references", {"images": [], "videos": [], "audio": [], "competitors": [], "blogs": []}),
+            "research_dates": existing.get("research_dates", {}),
+            "created_at": existing.get("created_at", now),
+            "updated_at": now,
+        }
+        _validate_or_raise("brand.schema.json", brand_data)
+        write_json_atomic(brand_file, brand_data)
     select_brand(brand_id, workspace_root=root)
     append_jsonl(
         root / "system" / "logs" / "workspace.jsonl",
@@ -660,10 +950,6 @@ def add_brand_asset(
     root = resolve_workspace(workspace_root)
     brand_dir = resolve_brand_dir(root, brand_id)
     brand_file = brand_dir / "brand.json"
-    brand_data = read_json(brand_file)
-    if not brand_data:
-        raise FileNotFoundError(f"Brand '{brand_id}' does not exist at {brand_file}")
-
     src = Path(source_path).expanduser().resolve()
     if not src.exists() or not src.is_file():
         raise FileNotFoundError(f"Asset file not found: {src}")
@@ -673,39 +959,45 @@ def add_brand_asset(
     dest_dir.mkdir(parents=True, exist_ok=True)
     safe_filename = Path(src.name).name
     dest = resolve_safe_path(dest_dir, safe_filename)
-    shutil.copy2(src, dest)
-    rel_ref = str(dest.relative_to(brand_dir)).replace("\\", "/")
 
-    if asset_type == "product":
-        products = brand_data.setdefault("products", [])
-        p_name = product_name or src.stem
-        match = next((p for p in products if p.get("name") == p_name), None)
-        if match is None:
-            products.append(
-                {
-                    "product_id": slugify(p_name),
-                    "name": p_name,
-                    "category": product_category,
-                    "image_paths": [rel_ref],
-                }
-            )
+    with file_lock(brand_file):
+        brand_data = read_json(brand_file)
+        if not brand_data:
+            raise FileNotFoundError(f"Brand '{brand_id}' does not exist at {brand_file}")
+        if src != dest.resolve():
+            shutil.copy2(src, dest)
+        rel_ref = str(dest.relative_to(brand_dir)).replace("\\", "/")
+
+        if asset_type == "product":
+            products = brand_data.setdefault("products", [])
+            p_name = product_name or src.stem
+            match = next((p for p in products if p.get("name") == p_name), None)
+            if match is None:
+                products.append(
+                    {
+                        "product_id": slugify(p_name),
+                        "name": p_name,
+                        "category": product_category,
+                        "image_paths": [rel_ref],
+                    }
+                )
+            else:
+                imgs = match.setdefault("image_paths", [])
+                if rel_ref not in imgs:
+                    imgs.append(rel_ref)
+        elif asset_type.startswith("ref-") or asset_type.startswith("video-"):
+            refs = brand_data.setdefault("references", {"images": [], "videos": [], "audio": [], "competitors": [], "blogs": []})
+            bucket = refs.setdefault(field_name, [])
+            if rel_ref not in bucket:
+                bucket.append(rel_ref)
         else:
-            imgs = match.setdefault("image_paths", [])
-            if rel_ref not in imgs:
-                imgs.append(rel_ref)
-    elif asset_type.startswith("ref-") or asset_type.startswith("video-"):
-        refs = brand_data.setdefault("references", {"images": [], "videos": [], "audio": [], "competitors": [], "blogs": []})
-        bucket = refs.setdefault(field_name, [])
-        if rel_ref not in bucket:
-            bucket.append(rel_ref)
-    else:
-        items = brand_data.setdefault(field_name, [])
-        if rel_ref not in items:
-            items.append(rel_ref)
+            items = brand_data.setdefault(field_name, [])
+            if rel_ref not in items:
+                items.append(rel_ref)
 
-    brand_data["updated_at"] = utc_now_iso()
-    _validate_or_raise("brand.schema.json", brand_data)
-    write_json_atomic(brand_file, brand_data)
+        brand_data["updated_at"] = utc_now_iso()
+        _validate_or_raise("brand.schema.json", brand_data)
+        write_json_atomic(brand_file, brand_data)
     return dest
 
 
@@ -763,9 +1055,9 @@ def create_campaign(
     _validate_or_raise("campaign.schema.json", campaign_data)
     write_json_atomic(camp_dir / "campaign.json", campaign_data)
     if prompt:
-        (camp_dir / "brief" / "user-prompt.md").write_text(
+        write_text_atomic(
+            camp_dir / "brief" / "user-prompt.md",
             f"# Campaign Brief\n\n{redact_secrets(prompt)}\n",
-            encoding="utf-8",
         )
     return campaign_data
 
@@ -863,7 +1155,7 @@ def build_agent_context(
         raise PermissionError(f"Brand isolation violation: campaign '{campaign_id}' belongs to '{camp.get('brand_id')}', not '{norm_brand}'.")
 
     role_l = agent_role.lower()
-    mem = read_json(brand_dir / "memory" / "brand-memory.json", default={})
+    mem = _upgrade_brand_memory(read_json(brand_dir / "memory" / "brand-memory.json", default={}) or {}, norm_brand)
     slice_data: dict[str, Any] = {
         "brand_id": norm_brand,
         "isolation_scope": brand["isolation_scope"],
@@ -872,13 +1164,18 @@ def build_agent_context(
         "campaign_id": campaign_id,
         "agent_role": agent_role,
         "brand_memory": {
+            "version": mem.get("version", 1),
             "positioning_notes": (mem.get("positioning_notes") or [])[-5:],
             "audience_segments": (mem.get("audience_segments") or [])[-5:],
             "key_learnings": (mem.get("key_learnings") or [])[-5:],
+            "approved_claims": (mem.get("approved_claims") or [])[-10:],
+            "prohibited_claims": (mem.get("prohibited_claims") or [])[-10:],
+            "rejected_concepts": [r.get("concept") for r in (mem.get("rejected_concepts") or [])[-5:] if isinstance(r, dict)],
+            "temporary_context": mem.get("temporary_context") or {},
         },
     }
 
-    if any(k in role_l for k in ("creative", "visual", "brand", "prompt", "qa", "quality", "continuity", "video", "audio", "editor", "motion")):
+    if any(k in role_l for k in ("creative", "visual", "brand", "prompt", "qa", "quality", "continuity", "video", "audio", "editor", "motion", "copy")):
         slice_data["colours"] = brand.get("colours", {})
         slice_data["typography"] = brand.get("typography", {})
         slice_data["tone_of_voice"] = brand.get("identity", {}).get("tone_of_voice", [])
@@ -908,7 +1205,7 @@ def build_agent_context(
                         if f.is_file() and f.name.lower() != "readme.md"
                     ]
             slice_data["video_editing"] = ve_inventory
-    if any(k in role_l for k in ("seo", "keyword", "competitor", "strategist", "blog", "content")):
+    if any(k in role_l for k in ("seo", "keyword", "competitor", "strategist", "blog", "content", "research", "ads", "quora")):
         comp_dir = brand_dir / "intelligence" / "competitors"
         comp_domains = [p.stem for p in sorted(comp_dir.glob("*.json"))][:15] if comp_dir.exists() else []
         kws = read_json(brand_dir / "intelligence" / "keywords" / "keywords.json", default=[])
@@ -928,6 +1225,12 @@ def build_agent_context(
         slice_data["compressed"] = True
         slice_data["products"] = slice_data.get("products", [])[:2]
         slice_data["competitor_domains"] = slice_data.get("competitor_domains", [])[:8]
+        if len(json.dumps(slice_data, ensure_ascii=False)) > max_chars and "video_editing" in slice_data:
+            slice_data["video_editing"] = {k: v[:3] for k, v in slice_data["video_editing"].items() if v}
+        if len(json.dumps(slice_data, ensure_ascii=False)) > max_chars and "references" in slice_data:
+            slice_data["references"] = {k: v[:5] for k, v in slice_data["references"].items() if v}
+        if len(json.dumps(slice_data, ensure_ascii=False)) > max_chars:
+            slice_data["brand_memory"]["temporary_context"] = {}
     return slice_data
 
 
@@ -944,15 +1247,16 @@ def set_brand_mode(
     norm_brand = slugify(brand_id)
     brand_dir = resolve_brand_dir(root, norm_brand)
     brand_file = brand_dir / "brand.json"
-    brand_data = read_json(brand_file)
-    if not brand_data:
-        raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
-    init_brand_tree(brand_dir)
-    now = utc_now_iso()
-    brand_data["reference_mode"] = mode
-    brand_data["updated_at"] = now
-    _validate_or_raise("brand.schema.json", brand_data)
-    write_json_atomic(brand_file, brand_data)
+    with file_lock(brand_file):
+        brand_data = read_json(brand_file)
+        if not brand_data:
+            raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
+        init_brand_tree(brand_dir)
+        now = utc_now_iso()
+        brand_data["reference_mode"] = mode
+        brand_data["updated_at"] = now
+        _validate_or_raise("brand.schema.json", brand_data)
+        write_json_atomic(brand_file, brand_data)
     update_brand_memory(
         norm_brand,
         workflow_event={"workflow": "reference-mode", "summary": f"Switched reference_mode to '{mode}'"},
@@ -977,10 +1281,6 @@ def ingest_user_references(
     norm_brand = slugify(brand_id)
     brand_dir = resolve_brand_dir(root, norm_brand)
     brand_file = brand_dir / "brand.json"
-    brand_data = read_json(brand_file)
-    if not brand_data:
-        raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
-    init_brand_tree(brand_dir)
 
     ext_bucket = {
         ".png": "images", ".jpg": "images", ".jpeg": "images", ".webp": "images", ".gif": "images", ".img": "images", ".svg": "images",
@@ -988,26 +1288,31 @@ def ingest_user_references(
         ".mp3": "audio", ".wav": "audio", ".m4a": "audio", ".ogg": "audio", ".aac": "audio",
     }
     saved: list[str] = []
-    for raw in source_paths:
-        src = Path(raw).expanduser().resolve()
-        if not src.exists() or not src.is_file():
-            raise FileNotFoundError(f"Reference file not found: {src}")
-        bucket = category if category in {"images", "videos", "audio", "competitors", "documents"} else ext_bucket.get(src.suffix.lower(), "documents")
-        dest_dir = brand_dir / "references" / "user-supplied" / bucket
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        dest = resolve_safe_path(dest_dir, Path(src.name).name)
-        if src != dest.resolve():
-            shutil.copy2(src, dest)
-        rel = str(dest.relative_to(brand_dir)).replace("\\", "/")
-        saved.append(str(dest.resolve()))
-        ref_key = bucket if bucket in {"images", "videos", "audio", "competitors"} else "blogs"
-        refs = brand_data.setdefault("references", {}).setdefault(ref_key, [])
-        if rel not in refs:
-            refs.append(rel)
+    with file_lock(brand_file):
+        brand_data = read_json(brand_file)
+        if not brand_data:
+            raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
+        init_brand_tree(brand_dir)
+        for raw in source_paths:
+            src = Path(raw).expanduser().resolve()
+            if not src.exists() or not src.is_file():
+                raise FileNotFoundError(f"Reference file not found: {src}")
+            bucket = category if category in {"images", "videos", "audio", "competitors", "documents"} else ext_bucket.get(src.suffix.lower(), "documents")
+            dest_dir = brand_dir / "references" / "user-supplied" / bucket
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = resolve_safe_path(dest_dir, Path(src.name).name)
+            if src != dest.resolve():
+                shutil.copy2(src, dest)
+            rel = str(dest.relative_to(brand_dir)).replace("\\", "/")
+            saved.append(str(dest.resolve()))
+            ref_key = bucket if bucket in {"images", "videos", "audio", "competitors"} else "blogs"
+            refs = brand_data.setdefault("references", {}).setdefault(ref_key, [])
+            if rel not in refs:
+                refs.append(rel)
 
-    brand_data["updated_at"] = utc_now_iso()
-    _validate_or_raise("brand.schema.json", brand_data)
-    write_json_atomic(brand_file, brand_data)
+        brand_data["updated_at"] = utc_now_iso()
+        _validate_or_raise("brand.schema.json", brand_data)
+        write_json_atomic(brand_file, brand_data)
     update_brand_memory(
         norm_brand,
         workflow_event={"workflow": "user-references", "summary": f"Added {len(saved)} user-supplied reference file(s)"},
@@ -1025,13 +1330,14 @@ def record_research_date(
     root = resolve_workspace(workspace_root)
     norm_brand = slugify(brand_id)
     brand_file = root / "brands" / norm_brand / "brand.json"
-    brand_data = read_json(brand_file)
-    if not brand_data:
-        raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
-    now = utc_now_iso()
-    brand_data.setdefault("research_dates", {})[research_key] = now
-    brand_data["updated_at"] = now
-    write_json_atomic(brand_file, brand_data)
+    with file_lock(brand_file):
+        brand_data = read_json(brand_file)
+        if not brand_data:
+            raise FileNotFoundError(f"Brand '{norm_brand}' not found.")
+        now = utc_now_iso()
+        brand_data.setdefault("research_dates", {})[research_key] = now
+        brand_data["updated_at"] = now
+        write_json_atomic(brand_file, brand_data)
     return brand_data["research_dates"]
 
 

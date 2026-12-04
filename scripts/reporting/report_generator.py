@@ -20,6 +20,7 @@ from agency_core import (
     slugify,
     utc_now_iso,
     write_json_atomic,
+    write_text_atomic,
 )
 from validation.schema_validator import SCHEMAS_DIR, validate_against_schema, validate_domain_rules
 
@@ -133,8 +134,7 @@ Total classified keywords: **{len(keywords)}**
 - **Days 61–90 (Scale & Optimize)**: Expand winning creative hooks, build internal linking across clusters, and evaluate supplied campaign performance metrics for iteration.
 """
     out_path = brand_dir / "intelligence" / "markets" / "gemstone-research-report.md"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(report_md, encoding="utf-8")
+    write_text_atomic(out_path, report_md)
     return out_path
 
 
@@ -174,8 +174,7 @@ Generated: {utc_now_iso()}
 - Refresh underperforming pages using actual Search Console / analytics observations when available.
 """
     out_path = brand_dir / "intelligence" / "seo-reports" / "seo-30-60-90-roadmap.md"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(md, encoding="utf-8")
+    write_text_atomic(out_path, md)
     return out_path
 
 
