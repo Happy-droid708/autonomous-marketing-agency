@@ -140,10 +140,13 @@ def evaluate_brand_workspace(brand_id: str, workspace_root: str | Path | None = 
             c_obj = read_json(c_dir / "campaign.json")
             if c_obj:
                 _check_schema("campaign.schema.json", c_obj, f"{c_dir.name}/campaign.json")
-            for qf in sorted((c_dir / "quality-reports").glob("*.json")) if (c_dir / "quality-reports").exists() else []:
+            for qf in sorted((c_dir / "quality-reports").glob("qa-*.json")) if (c_dir / "quality-reports").exists() else []:
                 q_obj = read_json(qf)
                 if q_obj:
                     _check_schema("qa-report.schema.json", q_obj, qf.name)
+            c_bible = read_json(c_dir / "references" / "character-identity-bible.json")
+            if c_bible:
+                _check_schema("character-identity-bible.schema.json", c_bible, f"{c_dir.name}/character-identity-bible.json")
 
     # Approval governance checks
     governance_issues: list[str] = []
@@ -180,7 +183,9 @@ def evaluate_brand_workspace(brand_id: str, workspace_root: str | Path | None = 
     if ref_mode == "user_references":
         ref_readiness_pct = 100 if gaps.get("user_supplied_count", 0) > 0 else 20
     else:
-        ref_readiness_pct = max(0, round(((5 - missing_wf_count) / 5) * 100))
+        wf_cov = round(((5 - missing_wf_count) / 5) * 100)
+        comp_score = int(gaps.get("completeness_score", 0))
+        ref_readiness_pct = max(wf_cov, comp_score)
 
     dim_provenance = round(provenance_score * 100)
     dim_security = max(0, 100 - len(contamination_hits) * 40 - len(secret_hits) * 40 - len(fabricated_hits) * 30 - len(injection_hits) * 10)

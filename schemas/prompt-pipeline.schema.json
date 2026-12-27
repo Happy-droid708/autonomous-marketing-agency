@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/prompt-pipeline.schema.json",
+  "title": "PromptIntelligencePipeline",
+  "type": "object",
+  "required": [
+    "brand_id",
+    "campaign_id",
+    "isolation_scope",
+    "pipeline_version",
+    "brief",
+    "locks",
+    "campaign_parent",
+    "story_parent",
+    "characters",
+    "products",
+    "scenes",
+    "dependency_map",
+    "quality_control",
+    "workflow_steps",
+    "updated_at"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "brand_id": { "type": "string", "minLength": 1 },
+    "campaign_id": { "type": "string", "minLength": 1 },
+    "isolation_scope": { "type": "string", "pattern": "^brand:[a-z0-9-]+$" },
+    "pipeline_version": { "type": "integer", "minimum": 1 },
+    "brief": {
+      "type": "object",
+      "required": ["brand_name", "product_service", "campaign_objective", "target_audience", "content_style", "platform", "duration_sec", "cta"],
+      "properties": {
+        "brand_name": { "type": "string", "minLength": 1 },
+        "product_service": { "type": "string", "minLength": 1 },
+        "campaign_objective": { "type": "string", "minLength": 1 },
+        "target_audience": { "type": "string", "minLength": 1 },
+        "content_style": { "type": "string", "minLength": 1 },
+        "platform": { "type": "string", "minLength": 1 },
+        "duration_sec": { "type": "number", "minimum": 4 },
+        "cta": { "type": "string", "minLength": 1 }
+      }
+    },
+    "locks": {
+      "type": "object",
+      "required": ["characters", "products", "styles", "environments"],
+      "properties": {
+        "characters": { "type": "object" },
+        "products": { "type": "object" },
+        "styles": { "type": "object" },
+        "environments": { "type": "object" }
+      }
+    },
+    "campaign_parent": {
+      "type": "object",
+      "required": [
+        "version",
+        "locked",
+        "campaign_objective",
+        "creative_direction",
+        "target_audience_psychology",
+        "brand_identity_constraints",
+        "product_visual_constraints",
+        "character_identity_constraints",
+        "storytelling_approach",
+        "narrative_structure",
+        "video_format",
+        "scene_structure",
+        "voice_and_dialogue_guidelines",
+        "camera_direction",
+        "lighting",
+        "environment",
+        "editing_rhythm",
+        "cta",
+        "negative_constraints",
+        "continuity_requirements"
+      ]
+    },
+    "story_parent": {
+      "type": "object",
+      "required": [
+        "version",
+        "story_concept",
+        "hook",
+        "beginning",
+        "conflict",
+        "emotional_progression",
+        "resolution",
+        "product_integration",
+        "cta_placement",
+        "total_duration_sec",
+        "scene_count",
+        "scene_transitions"
+      ]
+    },
+    "characters": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "character_id",
+          "lock_id",
+          "version",
+          "physical_appearance",
+          "face_structure",
+          "skin_tone",
+          "hair",
+          "clothing",
+          "accessories",
+          "age_appearance",
+          "body_proportions",
+          "personality",
+          "voice_characteristics",
+          "speaking_style",
+          "emotional_range",
+          "movement_characteristics",
+          "negative_prompts"
+        ]
+      }
+    },
+    "products": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "lock_id",
+          "version",
+          "product_appearance",
+          "shape",
+          "color",
+          "texture",
+          "packaging",
+          "logo",
+          "material",
+          "dimensions_proportions",
+          "distinctive_visual_details",
+          "mandatory_product_accuracy",
+          "forbidden_alterations"
+        ]
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "scene_id",
+          "order",
+          "version",
+          "lock_refs",
+          "scene_objective",
+          "duration_sec",
+          "previous_scene_continuity",
+          "next_scene_continuity",
+          "characters_present",
+          "character_actions",
+          "dialogue",
+          "environment",
+          "camera_framing",
+          "camera_movement",
+          "lighting",
+          "mood",
+          "sound",
+          "product_placement",
+          "visual_transition",
+          "exact_generation_instructions",
+          "negative_constraints",
+          "compiled_flow_prompt"
+        ]
+      }
+    },
+    "dependency_map": {
+      "type": "object",
+      "required": ["nodes", "edges", "parent_field_impact"]
+    },
+    "quality_control": {
+      "type": "object",
+      "required": ["dimensions", "overall_score", "passed", "scene_scores"]
+    },
+    "workflow_steps": {
+      "type": "array",
+      "minItems": 15
+    }
+  }
+}

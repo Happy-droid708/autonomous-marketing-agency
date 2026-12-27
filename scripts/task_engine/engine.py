@@ -772,11 +772,31 @@ def bootstrap_campaign_dag(
         ("04-meta-ads-analysis", "advertising-intelligence-analyst", "intelligence", ["02-competitor-audit"], "meta-ads-library/ad-intelligence-db.json", "Analyze Meta Ads Library creative hooks, formats, and CTAs"),
         ("05-quora-drafts", "customer-intent-researcher", "community", ["01-brand-intel", "03-keyword-gaps"], "quora-marketing/answer-drafts/", "Draft non-pushy Quora community answers (approval-gated)"),
         ("06-blog-article", "seo-content-strategist", "seo", ["03-keyword-gaps", "05-quora-drafts"], "blogs/generated/", "Produce humanized editorial blog paired as .md and .txt"),
-        ("07-creative-and-video", "creative-director", "creative", ["02-competitor-audit", "04-meta-ads-analysis"], "image-campaign/", "Prepare static, audio, and Google Flow video campaign assets & edit plan"),
-        ("08-qa-and-final-approval", "quality-assurance-director", "quality", ["06-blog-article", "07-creative-and-video"], "quality-reports/", "Independent QA review and human approval gate before launch"),
+        ("07-creative-and-video", "creative-director", "creative", ["02-competitor-audit", "04-meta-ads-analysis"], "image-campaign/", "Build themed storyboard, MotionKit/HyperFrames & Flow 30s video ads with frame-synced SFX"),
+        ("08-qa-and-final-approval", "quality-assurance-director", "quality", ["06-blog-article", "07-creative-and-video"], "quality-reports/", "Independent QA + Edit-Kit format/loudness/SFX-sync check & human approval gate"),
     ]
     wf_norm = workflow.strip().lower().lstrip("/")
-    if wf_norm == "blog":
+    if wf_norm in {"campaign-studio", "studio"}:
+        specs = [
+            specs[0],
+            specs[1],
+            specs[2],
+            specs[3],
+            ("05-theme-and-storyboard", "brand-identity-specialist", "creative", ["01-brand-intel", "04-meta-ads-analysis"], "strategy/storyboard.html", "Extract brand-theme.json, themed storyboard.html, cues.json & Motion Doctrine ledger.json"),
+            ("06-motionkit-and-flow", "creative-director", "creative", ["05-theme-and-storyboard"], "generated-assets/", "Scaffold MotionKit/CreatorFX video project, Google Flow 30s clips & Real-Asset edit"),
+            ("07-sound-and-finalize", "production-continuity-specialist", "creative", ["06-motionkit-and-flow"], "final/", "Synthesize frame-synced SFX (-17 dBFS), ducked music bed & -14 LUFS Premiere-safe MP4"),
+            ("08-qa-and-final-approval", "quality-assurance-director", "quality", ["07-sound-and-finalize"], "quality-reports/", "Run Edit-Kit technical QA (format, loudness, SFX sync, safe zones) & human approval gate"),
+        ]
+    elif wf_norm in {"character-video", "mandatory-6-phase"}:
+        specs = [
+            ("01-character-creation", "brand-identity-specialist", "creative", [], "references/character-identity-bible.json", "Phase 1: Create canonical visual views (6 views), Character Identity Bible & approved voice registry"),
+            ("02-story-development", "creative-director", "strategy", ["01-character-creation"], "strategy/storyline.json", "Phase 2: Develop approved character-compatible storyline, arc, dialogue & continuity requirements"),
+            ("03-scene-planning", "creative-director", "creative", ["02-story-development"], "strategy/scene-graph.json", "Phase 3: Convert storyline into inherited scene graph with starting/ending continuity states"),
+            ("04-video-generation", "production-continuity-specialist", "creative", ["03-scene-planning"], "generated-assets/", "Phase 4: Generate scenes with canonical character references, voice IDs & continuity context"),
+            ("05-av-sync", "production-continuity-specialist", "creative", ["04-video-generation"], "quality-reports/", "Phase 5: Validate script dialogue match, voice consistency, lip-sync & cross-scene LUFS continuity"),
+            ("06-campaign-qc", "quality-assurance-director", "quality", ["05-av-sync"], "quality-reports/", "Phase 6: Validate campaign-wide identity, wardrobe, dialogue & AV sync; bounded targeted regeneration"),
+        ]
+    elif wf_norm == "blog":
         specs = [s for s in specs if s[0] in {"01-brand-intel", "03-keyword-gaps", "05-quora-drafts", "06-blog-article", "08-qa-and-final-approval"}]
     elif wf_norm in {"keyword", "keywords", "seo", "seo-research"}:
         specs = [
@@ -816,6 +836,73 @@ def bootstrap_campaign_dag(
         )
         created.append(t["task_id"])
     return {"campaign_id": campaign_id, "workflow": workflow, "tasks_bootstrapped": created}
+
+
+def preflight_campaign(
+    campaign_id: str,
+    *,
+    auto_reclaim: bool = True,
+    max_concurrency: int = 4,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Run campaign pre-flight diagnostics: reclaim timed-out tasks, inspect blockers, circuits, DLQs & character gates."""
+    root = resolve_workspace(workspace_root)
+    camp_dir = resolve_campaign_dir(root, campaign_id)
+    camp = read_json(camp_dir / "campaign.json") or {}
+    reclaimed = reclaim_timed_out_tasks(campaign_id, workspace_root=root) if auto_reclaim else []
+    plan = _load_plan(root, campaign_id)
+    ready = next_ready_tasks(campaign_id, max_concurrency=max_concurrency, workspace_root=root)
+    dlqs = list_dead_letters(campaign_id, workspace_root=root)
+    costs = cost_report(campaign_id, workspace_root=root)
+
+    open_circuits = []
+    for svc in sorted({t.get("service_key", "default") for t in plan["tasks"] if t.get("service_key", "default") != "default"}):
+        cstate = check_circuit(svc, workspace_root=root)
+        if cstate.get("state") != "CLOSED":
+            open_circuits.append(cstate)
+
+    waiting_tasks = [t["task_id"] for t in plan["tasks"] if t.get("status") == "WAITING_FOR_APPROVAL"]
+    failed_tasks = [t["task_id"] for t in plan["tasks"] if t.get("status") == "FAILED"]
+    running_tasks = [t["task_id"] for t in plan["tasks"] if t.get("status") == "RUNNING"]
+
+    char_pipeline: dict[str, Any] | None = None
+    if (camp_dir / "references" / "character-identity-bible.json").exists() and camp.get("brand_id"):
+        try:
+            from character_identity import get_character_pipeline_status
+            char_pipeline = get_character_pipeline_status(camp["brand_id"], campaign_id, workspace_root=root)
+        except Exception:
+            char_pipeline = None
+
+    actions: list[str] = []
+    if reclaimed:
+        actions.append(f"Reclaimed timed-out RUNNING tasks: {reclaimed}")
+    if waiting_tasks:
+        actions.append(f"Resolve approval gate(s): {waiting_tasks}")
+    if failed_tasks:
+        actions.append(f"Inspect & replay failed/DLQ tasks: {failed_tasks}")
+    if open_circuits:
+        actions.append(f"Wait for circuit cooldown: {[c['service_key'] for c in open_circuits]}")
+    if char_pipeline and char_pipeline.get("next_allowed_action"):
+        actions.append(f"Character pipeline: {char_pipeline['next_allowed_action']}")
+    if ready:
+        actions.append(f"Start next runnable DAG task(s): {[t['task_id'] for t in ready]}")
+
+    return {
+        "campaign_id": campaign_id,
+        "brand_id": camp.get("brand_id"),
+        "checked_at": utc_now_iso(),
+        "timed_out_reclaimed": reclaimed,
+        "running_tasks": running_tasks,
+        "waiting_for_approval": waiting_tasks,
+        "failed_tasks": failed_tasks,
+        "dead_letters_count": len(dlqs),
+        "open_circuits": open_circuits,
+        "ready_task_ids": [t["task_id"] for t in ready],
+        "task_counts": costs["task_counts"],
+        "estimated_cost_usd": costs["usage_totals"]["estimated_cost_usd"],
+        "character_pipeline": char_pipeline,
+        "actionable_next_steps": actions,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -882,6 +969,9 @@ def main(argv: list[str] | None = None) -> int:
     p_dag.add_argument("--campaign-id", required=True)
     p_dag.add_argument("--workflow", default="campaign")
 
+    p_pre = sub.add_parser("preflight", help="Run campaign DAG + character gate preflight diagnostics")
+    p_pre.add_argument("--campaign-id", required=True)
+
     args = parser.parse_args(argv)
     if args.cmd == "add-task":
         out = add_task(
@@ -922,6 +1012,8 @@ def main(argv: list[str] | None = None) -> int:
         out = cost_report(args.campaign_id, workspace_root=args.workspace)
     elif args.cmd == "init-dag":
         out = bootstrap_campaign_dag(args.campaign_id, workflow=args.workflow, workspace_root=args.workspace)
+    elif args.cmd == "preflight":
+        out = preflight_campaign(args.campaign_id, workspace_root=args.workspace)
     print(json.dumps(out, indent=2))
     return 0
 

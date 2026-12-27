@@ -267,6 +267,180 @@ def main(argv: list[str] | None = None) -> int:
     p_stg.add_argument("--stage", required=True)
     p_stg.add_argument("--notes", default="")
 
+    p_thm = sub.add_parser("analyze-theme", help="Extract Edit-Kit brand-theme.json from logo, images, or video")
+    p_thm.add_argument("--brand-id", required=True)
+    p_thm.add_argument("--style", default=None)
+    p_thm.add_argument("--video", default=None)
+    p_thm.add_argument("--logo", default=None)
+
+    p_vid = sub.add_parser("analyze-video-ref", help="Deconstruct brand reference videos into video-style-dna.json")
+    p_vid.add_argument("--brand-id", required=True)
+
+    p_lic = sub.add_parser("fetch-assets", help="Search/download CC0/CC-BY assets via Openverse/Pixabay/Freesound")
+    p_lic.add_argument("--brand-id", required=True)
+    p_lic.add_argument("--kind", choices=["image", "audio"], default="image")
+    p_lic.add_argument("--query", required=True)
+    p_lic.add_argument("--limit", type=int, default=6)
+    p_lic.add_argument("--cc0", action="store_true")
+    p_lic.add_argument("--download-first", action="store_true")
+
+    p_bp = sub.add_parser("campaign-blueprint", help="Generate multi-track Edit-Kit campaign blueprint")
+    p_bp.add_argument("--brand-id", required=True)
+    p_bp.add_argument("--objective", default="conversion")
+    p_bp.add_argument("--style", default=None)
+
+    p_sb = sub.add_parser("campaign-storyboard", help="Generate themed STORYBOARD.md, storyboard.html, cues.json & ledger.json")
+    p_sb.add_argument("--brand-id", required=True)
+    p_sb.add_argument("--campaign-id", required=True)
+    p_sb.add_argument("--title", required=True)
+    p_sb.add_argument("--aspect", default="9:16")
+    p_sb.add_argument("--duration", type=float, default=30.0)
+    p_sb.add_argument("--style", default=None)
+
+    p_vk = sub.add_parser("campaign-video-kit", help="Scaffold MotionKit/CreatorFX project + frame-synced SFX/music mix")
+    p_vk.add_argument("--brand-id", required=True)
+    p_vk.add_argument("--campaign-id", required=True)
+    p_vk.add_argument("--slug", required=True)
+    p_vk.add_argument("--aspect", default="9:16")
+    p_vk.add_argument("--duration", type=float, default=30.0)
+    p_vk.add_argument("--style", default=None)
+    p_vk.add_argument("--bpm", type=float, default=96.0)
+    p_vk.add_argument("--mood", default="warm", choices=["warm", "tech", "calm"])
+    p_vk.add_argument("--voice", default=None)
+    p_vk.add_argument("--headline", default="")
+
+    p_vqa = sub.add_parser("qa-video", help="Run Edit-Kit technical QA (format, -14 LUFS loudness, SFX sync, sheet)")
+    p_vqa.add_argument("--video", required=True)
+    p_vqa.add_argument("--expect", default=None)
+    p_vqa.add_argument("--lufs", type=float, default=-14.0)
+    p_vqa.add_argument("--cues", default=None)
+    p_vqa.add_argument("--sfx", default=None)
+    p_vqa.add_argument("--sheet-out", default=None)
+
+    p_cb = sub.add_parser("lock-character-bible", help="Phase 1: Create & lock immutable campaign-parent Character Identity Bible (6 visual views + 6-field voice)")
+    p_cb.add_argument("--brand-id", required=True)
+    p_cb.add_argument("--campaign-id", required=True)
+    p_cb.add_argument("--file", required=True, help="JSON file with visual_style, relevant_campaign_context, characters, qc_thresholds")
+    p_cb.add_argument("--allow-revision", action="store_true")
+    p_cb.add_argument("--approve-visual", action="store_true")
+    p_cb.add_argument("--approve-voice", action="store_true")
+
+    p_acp = sub.add_parser("approve-character-phase", help="Phase 1 Gate: Record explicit owner approval for visual and voice identity")
+    p_acp.add_argument("--brand-id", required=True)
+    p_acp.add_argument("--campaign-id", required=True)
+    p_acp.add_argument("--visual", action="store_true")
+    p_acp.add_argument("--voice", action="store_true")
+    p_acp.add_argument("--approver", default="campaign_owner")
+    p_acp.add_argument("--notes", default="")
+
+    p_rc = sub.add_parser("revise-character", help="Create explicit new approved version of campaign Character Identity Bible")
+    p_rc.add_argument("--brand-id", required=True)
+    p_rc.add_argument("--campaign-id", required=True)
+    p_rc.add_argument("--file", required=True, help="JSON file with updated characters list")
+    p_rc.add_argument("--approve-visual", action="store_true")
+    p_rc.add_argument("--approve-voice", action="store_true")
+
+    p_ic = sub.add_parser("import-character", help="Reuse persisted brand-level character asset in another campaign")
+    p_ic.add_argument("--brand-id", required=True)
+    p_ic.add_argument("--campaign-id", required=True)
+    p_ic.add_argument("--character-id", required=True)
+
+    p_ds = sub.add_parser("develop-storyline", help="Phase 2: Develop storyline after Phase 1 visual+voice approval")
+    p_ds.add_argument("--brand-id", required=True)
+    p_ds.add_argument("--campaign-id", required=True)
+    p_ds.add_argument("--file", required=True, help="JSON file with story_arc, character_motivation, acts, scene_sequence, emotional_progression, continuity_requirements")
+
+    p_psg = sub.add_parser("plan-scene-graph", help="Phase 3: Plan inherited scene graph after Phase 2 storyline approval")
+    p_psg.add_argument("--brand-id", required=True)
+    p_psg.add_argument("--campaign-id", required=True)
+    p_psg.add_argument("--file", required=True, help="JSON file with scenes list")
+
+    p_rs = sub.add_parser("register-scene", help="Register a child scene with strict parent identity inheritance validation")
+    p_rs.add_argument("--brand-id", required=True)
+    p_rs.add_argument("--campaign-id", required=True)
+    p_rs.add_argument("--file", required=True, help="JSON file defining child scene")
+
+    p_ctx = sub.add_parser("build-scene-context", help="Phase 4: Build partitioned GenerationContext + provider payload for a scene")
+    p_ctx.add_argument("--brand-id", required=True)
+    p_ctx.add_argument("--campaign-id", required=True)
+    p_ctx.add_argument("--scene-id", required=True)
+    p_ctx.add_argument("--provider", default="google_flow")
+    p_ctx.add_argument("--prev-scene", default=None)
+
+    p_sid = sub.add_parser("validate-scene-identity", help="Validate generated frames against canonical character references")
+    p_sid.add_argument("--brand-id", required=True)
+    p_sid.add_argument("--campaign-id", required=True)
+    p_sid.add_argument("--scene-id", required=True)
+    p_sid.add_argument("--frames", nargs="+", required=True)
+
+    p_av = sub.add_parser("validate-av-sync", help="Phase 5: Validate script dialogue match, voice consistency, lip-sync & audio continuity")
+    p_av.add_argument("--brand-id", required=True)
+    p_av.add_argument("--campaign-id", required=True)
+    p_av.add_argument("--scene-id", required=True)
+    p_av.add_argument("--dialogue", default=None)
+    p_av.add_argument("--lip-sync-offset-ms", type=float, default=None)
+    p_av.add_argument("--emotion", default=None)
+    p_av.add_argument("--lufs", type=float, default=None)
+    p_av.add_argument("--prev-lufs", type=float, default=None)
+    p_av.add_argument("--media", default=None, help="Optional .wav/.mp4 file path for automatic integrated LUFS measurement")
+
+    p_cs = sub.add_parser("character-status", help="Inspect Phases 1-6 character pipeline status & next allowed step")
+    p_cs.add_argument("--brand-id", required=True)
+    p_cs.add_argument("--campaign-id", required=True)
+
+    p_ds = sub.add_parser("dag-status", help="Run campaign DAG preflight diagnostics, open circuits, & next runnable tasks")
+    p_ds.add_argument("--campaign-id", required=True)
+
+    p_res = sub.add_parser("resume-campaign", help="Reset interrupted RUNNING tasks and report resumable campaign state")
+    p_res.add_argument("--campaign-id", required=True)
+
+    p_rt = sub.add_parser("reclaim-timeouts", help="Reclaim timed-out RUNNING tasks and schedule backoff retries or DLQ")
+    p_rt.add_argument("--campaign-id", required=True)
+
+    p_cid = sub.add_parser("validate-campaign-identity", help="Phase 6: Audit campaign-wide character identity & AV consistency before assembly")
+    p_cid.add_argument("--brand-id", required=True)
+    p_cid.add_argument("--campaign-id", required=True)
+    p_cid.add_argument("--require-av-sync", action="store_true")
+
+    p_pa = sub.add_parser("prompt-architect", help="Run 15-step Prompt Intelligence & Flow Script Pipeline from brief/JSON")
+    p_pa.add_argument("--brand-id", required=True)
+    p_pa.add_argument("--campaign-id", default=None)
+    p_pa.add_argument("--brief", default=None, help="Conversational brief text")
+    p_pa.add_argument("--file", default=None, help="Optional JSON brief file")
+
+    p_upp = sub.add_parser("update-prompt-parent", help="Update Campaign Parent or Story Parent prompt with versioning")
+    p_upp.add_argument("--brand-id", required=True)
+    p_upp.add_argument("--campaign-id", required=True)
+    p_upp.add_argument("--target", default="campaign_parent", choices=["campaign_parent", "story_parent"])
+    p_upp.add_argument("--file", required=True, help="JSON file of field updates")
+    p_upp.add_argument("--reason", default="CLI parent prompt update")
+
+    p_prop = sub.add_parser("propagate-parent", help="Selectively propagate parent/character/product edits to affected scenes only")
+    p_prop.add_argument("--brand-id", required=True)
+    p_prop.add_argument("--campaign-id", required=True)
+    p_prop.add_argument("--fields", nargs="*", default=None)
+
+    p_reg = sub.add_parser("regenerate-scene-prompt", help="Regenerate a single scene child prompt without touching other scenes")
+    p_reg.add_argument("--brand-id", required=True)
+    p_reg.add_argument("--campaign-id", required=True)
+    p_reg.add_argument("--scene-id", required=True)
+    p_reg.add_argument("--directive", default="")
+
+    p_rb = sub.add_parser("rollback-prompt", help="Rollback parent, character, product, or scene prompt to a previous version")
+    p_rb.add_argument("--brand-id", required=True)
+    p_rb.add_argument("--campaign-id", required=True)
+    p_rb.add_argument("--target", required=True, help="campaign_parent | story_parent | character:<id> | product:<id> | scene:<id>")
+    p_rb.add_argument("--to-version", type=int, required=True)
+
+    p_qcp = sub.add_parser("qc-prompts", help="Run 11-dimension Prompt Pipeline QC (1-10) with targeted auto-revision")
+    p_qcp.add_argument("--brand-id", required=True)
+    p_qcp.add_argument("--campaign-id", required=True)
+    p_qcp.add_argument("--no-auto-revise", action="store_true")
+
+    p_efs = sub.add_parser("export-flow-script", help="Export A-M Master Script Package & Flow-ready scene prompts")
+    p_efs.add_argument("--brand-id", required=True)
+    p_efs.add_argument("--campaign-id", required=True)
+
     args = parser.parse_args(argv)
     wm = _load("workspace_manager", "asset-manager/workspace_manager.py")
     re_eng = _load("reference_engine", "research-utils/reference_engine.py")
@@ -349,6 +523,215 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "transition-stage":
         te = _load("task_engine", "task_engine/engine.py")
         print(json.dumps(te.transition_campaign_stage(args.campaign_id, args.stage, notes=args.notes, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "analyze-theme":
+        from edit_kit.theme_engine import extract_brand_theme
+        print(json.dumps(extract_brand_theme(args.brand_id, style=args.style, video_path=args.video, logo_path=args.logo, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "analyze-video-ref":
+        from edit_kit.video_ref_analyzer import analyze_all_brand_video_references
+        print(json.dumps(analyze_all_brand_video_references(args.brand_id, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "fetch-assets":
+        from edit_kit.licensed_assets import download_licensed_asset, search_licensed_assets
+        res = search_licensed_assets(args.query, kind=args.kind, limit=args.limit, cc0_only=args.cc0)
+        if args.download_first and res["results"]:
+            top = res["results"][0]
+            ext = ".jpg" if args.kind == "image" else ".mp3"
+            res["downloaded"] = download_licensed_asset(
+                args.brand_id,
+                top["url"],
+                f"{slugify(args.query)[:30]}{ext}",
+                source=top["source"],
+                license_name=top["license"],
+                page_url=top.get("page", ""),
+                attribution=top.get("attribution", ""),
+                kind=args.kind,
+                workspace_root=args.workspace,
+            )
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "campaign-blueprint":
+        from campaign_studio import recommend_campaign_blueprint
+        print(json.dumps(recommend_campaign_blueprint(args.brand_id, objective=args.objective, style=args.style, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "campaign-storyboard":
+        from campaign_studio import build_themed_storyboard
+        print(json.dumps(build_themed_storyboard(args.brand_id, args.campaign_id, args.title, aspect=args.aspect, duration_sec=args.duration, style=args.style, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "campaign-video-kit":
+        from campaign_studio import build_campaign_video_kit
+        print(json.dumps(build_campaign_video_kit(args.brand_id, args.campaign_id, args.slug, aspect=args.aspect, duration_sec=args.duration, style=args.style, bpm=args.bpm, mood=args.mood, voice_path=args.voice, headline=args.headline, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "qa-video":
+        from edit_kit.project_builder import verify_video_qa
+        print(json.dumps(verify_video_qa(args.video, expected_resolution=args.expect, target_lufs=args.lufs, cues_path=args.cues, sfx_path=args.sfx, sheet_out=args.sheet_out), indent=2))
+    elif args.cmd == "lock-character-bible":
+        from character_identity import create_or_lock_character_bible
+        cfg = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        res = create_or_lock_character_bible(
+            args.brand_id,
+            args.campaign_id,
+            cfg["characters"],
+            visual_style=cfg["visual_style"],
+            relevant_campaign_context=cfg.get("relevant_campaign_context", ""),
+            qc_thresholds=cfg.get("qc_thresholds"),
+            allow_parent_revision=args.allow_revision,
+            approve_visual=args.approve_visual,
+            approve_voice=args.approve_voice,
+            workspace_root=args.workspace,
+        )
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "approve-character-phase":
+        from character_identity import approve_character_phase
+        res = approve_character_phase(
+            args.brand_id,
+            args.campaign_id,
+            visual_approved=args.visual,
+            voice_approved=args.voice,
+            approver=args.approver,
+            notes=args.notes,
+            workspace_root=args.workspace,
+        )
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "revise-character":
+        from character_identity import revise_character_version
+        cfg = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        res = revise_character_version(
+            args.brand_id,
+            args.campaign_id,
+            cfg["characters"],
+            visual_style=cfg.get("visual_style"),
+            relevant_campaign_context=cfg.get("relevant_campaign_context"),
+            approve_visual=args.approve_visual,
+            approve_voice=args.approve_voice,
+            workspace_root=args.workspace,
+        )
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "import-character":
+        from character_identity import import_reusable_character
+        print(json.dumps(import_reusable_character(args.brand_id, args.campaign_id, args.character_id, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "develop-storyline":
+        from character_identity import develop_campaign_storyline
+        cfg = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        res = develop_campaign_storyline(
+            args.brand_id,
+            args.campaign_id,
+            story_arc=cfg["story_arc"],
+            character_motivation=cfg["character_motivation"],
+            acts=cfg["acts"],
+            scene_sequence=cfg["scene_sequence"],
+            emotional_progression=cfg["emotional_progression"],
+            continuity_requirements=cfg["continuity_requirements"],
+            approve_storyline=cfg.get("approve_storyline", True),
+            workspace_root=args.workspace,
+        )
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "plan-scene-graph":
+        from character_identity import plan_campaign_scene_graph
+        cfg = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        scenes = cfg["scenes"] if isinstance(cfg, dict) else cfg
+        res = plan_campaign_scene_graph(
+            args.brand_id,
+            args.campaign_id,
+            scenes,
+            approve_scene_graph=cfg.get("approve_scene_graph", True) if isinstance(cfg, dict) else True,
+            workspace_root=args.workspace,
+        )
+        print(json.dumps(res, indent=2))
+    elif args.cmd == "register-scene":
+        from character_identity import register_child_scene
+        spec = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        print(json.dumps(register_child_scene(args.brand_id, args.campaign_id, spec, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "build-scene-context":
+        from character_identity import build_scene_generation_context
+        print(json.dumps(build_scene_generation_context(args.brand_id, args.campaign_id, args.scene_id, provider=args.provider, previous_approved_scene_id=args.prev_scene, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "validate-scene-identity":
+        from agency_core import read_json as _rj, slugify as _slug, utc_now_iso as _now
+        from character_identity import resolve_campaign_dir as _rcd, resolve_workspace as _rw, update_continuity_ledger, validate_scene_identity
+        res = validate_scene_identity(args.brand_id, args.campaign_id, args.scene_id, args.frames, workspace_root=args.workspace)
+        root = _rw(args.workspace)
+        camp_dir = _rcd(root, args.campaign_id, _slug(args.brand_id))
+        sid = _slug(args.scene_id)
+        scene_rec = _rj(camp_dir / "strategy" / "scenes" / f"{sid}.json") or {}
+        if res["passed"] and scene_rec:
+            sdef = scene_rec["scene_definition"]
+            update_continuity_ledger(
+                args.brand_id,
+                args.campaign_id,
+                {
+                    "scene_id": sid,
+                    "order": sdef.get("order", 1),
+                    "act": sdef.get("act", "Act 1"),
+                    "status": "APPROVED",
+                    "character_state": sdef.get("scene_action", ""),
+                    "outfit": scene_rec["inherited"]["approved_wardrobe"],
+                    "location": sdef.get("location", ""),
+                    "props": sdef.get("props", []),
+                    "previous_scene_ending": "",
+                    "next_scene_starting_conditions": sdef.get("starting_conditions") or sdef.get("ending_state") or "",
+                    "ending_frame_path": str(args.frames[-1]),
+                    "approved_identity_references": scene_rec["inherited"]["identity_reference_assets"],
+                    "generation_metadata": {"provider": "external_cli", "attempts": 1, "last_qc_confidence": res["overall_confidence"], "failed_attributes": res["failed_attributes"], "updated_at": _now()},
+                },
+                workspace_root=args.workspace,
+            )
+        print(json.dumps(res, indent=2))
+        return 0 if res["passed"] else 1
+    elif args.cmd == "validate-av-sync":
+        from character_identity import validate_scene_audio_video_sync
+        res = validate_scene_audio_video_sync(
+            args.brand_id,
+            args.campaign_id,
+            args.scene_id,
+            delivered_dialogue=args.dialogue,
+            lip_sync_offset_ms=args.lip_sync_offset_ms,
+            observed_emotion=args.emotion,
+            audio_lufs=args.lufs,
+            previous_scene_lufs=args.prev_lufs,
+            media_path=args.media,
+            workspace_root=args.workspace,
+        )
+        print(json.dumps(res, indent=2))
+        return 0 if res["passed"] else 1
+    elif args.cmd == "character-status":
+        from character_identity import get_character_pipeline_status
+        print(json.dumps(get_character_pipeline_status(args.brand_id, args.campaign_id, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "dag-status":
+        te = _load("task_engine", "task_engine/engine.py")
+        print(json.dumps(te.preflight_campaign(args.campaign_id, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "resume-campaign":
+        te = _load("task_engine", "task_engine/engine.py")
+        print(json.dumps(te.resume_campaign(args.campaign_id, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "reclaim-timeouts":
+        te = _load("task_engine", "task_engine/engine.py")
+        print(json.dumps({"campaign_id": args.campaign_id, "reclaimed_task_ids": te.reclaim_timed_out_tasks(args.campaign_id, workspace_root=args.workspace)}, indent=2))
+    elif args.cmd == "validate-campaign-identity":
+        from character_identity import validate_campaign_identity_consistency
+        res = validate_campaign_identity_consistency(args.brand_id, args.campaign_id, require_av_sync=args.require_av_sync, workspace_root=args.workspace)
+        print(json.dumps(res, indent=2))
+        return 0 if res["passed"] else 1
+    elif args.cmd == "prompt-architect":
+        from prompt_pipeline import run_autonomous_script_pipeline
+        brief_arg: Any = json.loads(Path(args.file).read_text(encoding="utf-8")) if args.file else (args.brief or "")
+        res = run_autonomous_script_pipeline(args.brand_id, brief_arg, campaign_id=args.campaign_id, workspace_root=args.workspace)
+        print(json.dumps({"brand_id": res["brand_id"], "campaign_id": res["campaign_id"], "quality_control": res["quality_control"], "exports": res["exports"]}, indent=2))
+    elif args.cmd == "update-prompt-parent":
+        from prompt_pipeline import update_parent_prompt
+        updates = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        print(json.dumps(update_parent_prompt(args.brand_id, args.campaign_id, updates, target=args.target, reason=args.reason, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "propagate-parent":
+        from prompt_pipeline import propagate_parent_changes
+        print(json.dumps(propagate_parent_changes(args.brand_id, args.campaign_id, changed_fields=args.fields, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "regenerate-scene-prompt":
+        from prompt_pipeline import regenerate_single_scene
+        print(json.dumps(regenerate_single_scene(args.brand_id, args.campaign_id, args.scene_id, directive=args.directive, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "rollback-prompt":
+        from prompt_pipeline import rollback_prompt_version
+        print(json.dumps(rollback_prompt_version(args.brand_id, args.campaign_id, args.target, args.to_version, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "qc-prompts":
+        from prompt_pipeline import _load_pipeline, _save_pipeline, evaluate_prompt_pipeline_qc
+        _, _, cdir, pline = _load_pipeline(args.brand_id, args.campaign_id, workspace_root=args.workspace)
+        res = evaluate_prompt_pipeline_qc(pline, auto_revise=not args.no_auto_revise)
+        _save_pipeline(cdir, pline)
+        print(json.dumps(res, indent=2))
+        return 0 if res["passed"] else 1
+    elif args.cmd == "export-flow-script":
+        from prompt_pipeline import export_script_package
+        print(json.dumps(export_script_package(args.brand_id, args.campaign_id, workspace_root=args.workspace), indent=2))
     return 0
 
 

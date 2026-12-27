@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/character-identity-bible.schema.json",
+  "title": "CharacterIdentityBible",
+  "type": "object",
+  "required": ["campaign_id", "brand_id", "isolation_scope", "locked", "version", "identity_hash", "visual_style", "characters", "qc_thresholds", "phase_state", "created_at", "updated_at"],
+  "additionalProperties": true,
+  "properties": {
+    "campaign_id": { "type": "string", "minLength": 1 },
+    "brand_id": { "type": "string", "minLength": 1 },
+    "isolation_scope": { "type": "string", "pattern": "^brand:[a-z0-9-]+$" },
+    "locked": { "type": "boolean" },
+    "version": { "type": "integer", "minimum": 1 },
+    "identity_hash": { "type": "string", "minLength": 16 },
+    "visual_style": { "type": "string", "minLength": 1 },
+    "relevant_campaign_context": { "type": "string" },
+    "phase_state": {
+      "type": "object",
+      "required": ["current_phase", "visual_approved", "voice_approved", "storyline_approved", "scene_graph_approved"],
+      "properties": {
+        "current_phase": { "type": "string" },
+        "visual_approved": { "type": "boolean" },
+        "voice_approved": { "type": "boolean" },
+        "storyline_approved": { "type": "boolean" },
+        "scene_graph_approved": { "type": "boolean" }
+      }
+    },
+    "characters": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "character_id",
+          "role",
+          "personality",
+          "canonical_face_reference",
+          "reference_views",
+          "additional_identity_reference_views",
+          "facial_geometry",
+          "age_appearance",
+          "skin_tone",
+          "hair_identity",
+          "body_proportions",
+          "wardrobe_identity",
+          "voice_characteristics",
+          "character_negative_constraints"
+        ],
+        "properties": {
+          "character_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "display_name": { "type": "string" },
+          "role": { "type": "string" },
+          "personality": { "type": "string" },
+          "canonical_face_reference": { "type": "string", "minLength": 1 },
+          "reference_views": {
+            "type": "object",
+            "required": [
+              "front_portrait",
+              "three_quarter_view",
+              "side_profile",
+              "full_body",
+              "expression_sheet",
+              "wardrobe_reference"
+            ]
+          },
+          "additional_identity_reference_views": { "type": "array", "items": { "type": "string" } },
+          "facial_geometry": { "type": "object" },
+          "age_appearance": { "type": "string", "minLength": 1 },
+          "skin_tone": { "type": "string", "minLength": 1 },
+          "hair_identity": { "type": "string", "minLength": 1 },
+          "body_proportions": { "type": "string", "minLength": 1 },
+          "wardrobe_identity": { "type": "object" },
+          "voice_characteristics": {
+            "type": "object",
+            "required": ["voice_identity", "accent", "pitch", "tone", "speaking_rhythm", "emotional_range"]
+          },
+          "character_negative_constraints": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "qc_thresholds": {
+      "type": "object",
+      "properties": {
+        "min_face_similarity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "min_hair_similarity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "min_skin_tone_similarity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "min_age_consistency": { "type": "number", "minimum": 0, "maximum": 1 },
+        "min_body_proportion_consistency": { "type": "number", "minimum": 0, "maximum": 1 },
+        "min_wardrobe_similarity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "min_voice_consistency": { "type": "number", "minimum": 0, "maximum": 1 },
+        "min_dialogue_match": { "type": "number", "minimum": 0, "maximum": 1 },
+        "max_lip_sync_offset_ms": { "type": "number", "minimum": 0 },
+        "max_audio_lufs_delta": { "type": "number", "minimum": 0 },
+        "min_overall_confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "max_regeneration_attempts": { "type": "integer", "minimum": 1, "maximum": 10 }
+      }
+    }
+  }
+}

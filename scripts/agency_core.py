@@ -6,6 +6,8 @@ import contextlib
 import json
 import os
 import re
+import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -271,6 +273,73 @@ def read_json(path: Path, default: Any = None) -> Any:
         return json.load(handle)
 
 
+def _replace_with_retry(src: Path, dst: Path) -> None:
+    """Atomically replace dst with brief retries for Windows file indexer/watcher contention."""
+    for attempt in range(8):
+        try:
+            src.replace(dst)
+            return
+        except PermissionError:
+            if attempt == 7:
+                raise
+            time.sleep(0.03 * (attempt + 1))
+
+
+def strip_creative_tech_tokens(text: str) -> str:
+    """Remove raw hex colors, JSON braces, and bracketed code tokens from creative generation prompts."""
+    cleaned = re.sub(r"#[0-9a-fA-F]{3,8}\b", "", text or "")
+    cleaned = cleaned.replace("{", "").replace("}", "")
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    return cleaned.strip()
+
+
+_CREATIVE_TECH_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("hex color code", re.compile(r"#[0-9a-fA-F]{3,8}\b")),
+    ("code/template braces", re.compile(r"\{[^{}]{1,80}\}")),
+    ("snake_case identifier", re.compile(r"\b[a-z]{2,}_[a-z0-9_]{2,}\b")),
+    (
+        "technical/coding term",
+        re.compile(
+            r"\b(?:api|json|html|css|sdk|lufs|fps|backend|frontend|algorithm|ephemeris|database|debug|pipeline|metadata|payload|viewport|localhost|tofu|mofu|bofu)\b",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def detect_creative_tech_leaks(text: str) -> list[str]:
+    """Detect coding, markup, hex, or technical tokens that should never appear in audience creative."""
+    hits: list[str] = []
+    if not text:
+        return hits
+    for label, pat in _CREATIVE_TECH_PATTERNS:
+        for m in pat.finditer(text):
+            token = f"{label}: '{m.group(0)}'"
+            if token not in hits:
+                hits.append(token)
+    return hits
+
+
+_BACKSTAGE_LEAK_PATTERN = re.compile(
+    r"\b(?:clapperboard|clapper\s+board|boom\s+mic|c-stand|lighting\s+rig|softbox|green\s+screen|"
+    r"blue\s+screen|camera\s+operator|camera\s+crew|film\s+crew|production\s+crew|director\s+monitor|"
+    r"video\s+village|behind[\s-]+the[\s-]+scenes|bts\s+shoot|studio\s+backdrop\s+clamp)\b",
+    re.IGNORECASE,
+)
+
+
+def detect_backstage_or_realism_leaks(text: str) -> list[str]:
+    """Detect backstage crew/rig/studio-equipment terms violating the strict no-backstage rule."""
+    if not text:
+        return []
+    hits: list[str] = []
+    for m in _BACKSTAGE_LEAK_PATTERN.finditer(text):
+        tok = f"backstage exposure term: '{m.group(0)}'"
+        if tok not in hits:
+            hits.append(tok)
+    return hits
+
+
 def write_json_atomic(path: Path, data: Any) -> Path:
     """Write JSON atomically via a temp file in the target directory."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -280,7 +349,7 @@ def write_json_atomic(path: Path, data: Any) -> Path:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(data, handle, indent=2, ensure_ascii=False)
             handle.write("\n")
-        tmp_path.replace(path)
+        _replace_with_retry(tmp_path, path)
     except Exception:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
@@ -296,12 +365,49 @@ def write_text_atomic(path: Path, text: str) -> Path:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-        tmp_path.replace(path)
+        _replace_with_retry(tmp_path, path)
     except Exception:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
         raise
     return path
+
+
+def find_binary(name: str = "ffmpeg") -> str | None:
+    """Locate a CLI binary (e.g. ffmpeg, ffprobe, git, node) across PATH and common Windows/Unix install dirs."""
+    direct = shutil.which(name)
+    if direct:
+        return direct
+    if name in {"ffmpeg", "ffprobe"}:
+        exe = f"{name}.exe" if sys.platform == "win32" else name
+        home = Path.home()
+        for cand in (
+            Path("C:/ffmpeg/bin") / exe,
+            Path("C:/Program Files/ffmpeg/bin") / exe,
+            Path("/usr/local/bin") / exe,
+            Path("/opt/homebrew/bin") / exe,
+            home / "scoop" / "shims" / exe,
+            home / "AppData" / "Local" / "Microsoft" / "WinGet" / "Links" / exe,
+        ):
+            try:
+                if cand.exists() and cand.is_file():
+                    return str(cand.resolve())
+            except OSError:
+                continue
+        winget_root = home / "AppData" / "Local" / "Microsoft" / "WinGet" / "Packages"
+        if winget_root.exists():
+            for found in winget_root.glob(f"*FFmpeg*/**/{exe}"):
+                if found.is_file():
+                    return str(found.resolve())
+        if name == "ffmpeg":
+            try:
+                import imageio_ffmpeg  # type: ignore
+                ff = imageio_ffmpeg.get_ffmpeg_exe()
+                if ff and Path(ff).exists():
+                    return str(Path(ff).resolve())
+            except Exception:
+                pass
+    return None
 
 
 def append_jsonl(path: Path, record: dict[str, Any]) -> None:

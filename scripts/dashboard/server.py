@@ -25,7 +25,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from agency_core import file_lock, read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic
+from agency_core import file_lock, find_binary, read_json, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic
 
 
 def _load_mod(name: str, rel: str):
@@ -105,7 +105,7 @@ def _safe_resolve_local_file(root: Path, raw_path: str) -> Path | None:
     return resolved
 
 
-def _resolve_task_output(root: Path, brand_dir: Path, chosen_id: str, expected: str) -> dict[str, Any]:
+def _resolve_task_output(root: Path, brand_dir: Path, chosen_id: str, expected: str, *, campaign_id: str | None = None) -> dict[str, Any]:
     """Resolve a task's expected_output string into an actual local path when present."""
     if not expected:
         return {"output_local_path": None, "output_exists": False, "output_is_dir": False, "output_viewer_url": None}
@@ -115,6 +115,8 @@ def _resolve_task_output(root: Path, brand_dir: Path, chosen_id: str, expected: 
     trimmed = raw.split("*")[0].rstrip("/") if has_glob else raw.rstrip("/")
 
     candidates: list[Path] = []
+    if campaign_id:
+        candidates.append(brand_dir / "campaigns" / campaign_id / trimmed)
     # 1. Exact relative under brand_dir or workspace_root
     candidates.append(brand_dir / trimmed)
     candidates.append(root / trimmed)
@@ -358,7 +360,7 @@ def build_dashboard_state(
     # Problems & blockers detection with clickable local paths
     problems: list[dict[str, Any]] = []
     for ft in failed_tasks:
-        t_out = _resolve_task_output(root, brand_dir, chosen_id, ft.get("expected_output", ""))
+        t_out = _resolve_task_output(root, brand_dir, chosen_id, ft.get("expected_output", ""), campaign_id=ft.get("campaign_id"))
         problems.append({
             "severity": "error",
             "title": f"Task failed: {ft['task_id']}",
@@ -400,8 +402,7 @@ def build_dashboard_state(
                 "viewer_url": _local_url(qp) if isinstance(qp, Path) and qp.exists() else None,
             })
 
-    pe_mod = _load_mod("precision_edit", "video_editor/precision_edit.py")
-    if not pe_mod.find_ffmpeg_binary("ffmpeg"):
+    if not find_binary("ffmpeg"):
         render_scripts = list((brand_dir / "video-editing" / "projects").glob("*-render.ps1")) if (brand_dir / "video-editing" / "projects").exists() else []
         problems.append({
             "severity": "info",
@@ -661,7 +662,7 @@ def build_dashboard_state(
     total_api_calls = 0
     total_gen_attempts = 0
     for t in all_tasks:
-        out_info = _resolve_task_output(root, brand_dir, chosen_id, t.get("expected_output", ""))
+        out_info = _resolve_task_output(root, brand_dir, chosen_id, t.get("expected_output", ""), campaign_id=t.get("campaign_id"))
         tid = t.get("task_id")
         rel_files = _task_related_files(t, out_info)
         rel_act = [
@@ -741,11 +742,29 @@ def build_dashboard_state(
             "recommendations": [str(exc)],
         }
 
+    character_pipelines: list[dict[str, Any]] = []
+    prompt_pipelines: list[dict[str, Any]] = []
+    if camp_root.exists():
+        for c_dir in sorted(camp_root.iterdir()):
+            if (c_dir / "references" / "character-identity-bible.json").exists():
+                try:
+                    from character_identity import get_character_pipeline_status
+                    character_pipelines.append(get_character_pipeline_status(chosen_id, c_dir.name, workspace_root=root))
+                except Exception:
+                    pass
+            pp_file = c_dir / "prompts" / "flow-pipeline" / "prompt-pipeline.json"
+            if pp_file.exists():
+                pp_data = read_json(pp_file)
+                if pp_data and pp_data.get("brand_id") == chosen_id:
+                    prompt_pipelines.append(pp_data)
+
     return {
         "workspace": str(root.resolve()),
         "signature": workspace_signature(root),
         "generated_at": utc_now_iso(),
         "server_epoch": now_dt.timestamp(),
+        "character_pipelines": character_pipelines,
+        "prompt_pipelines": prompt_pipelines,
         "brand": {
             "brand_id": brand_data.get("brand_id", chosen_id),
             "brand_name": brand_data.get("brand_name", chosen_id),
@@ -1234,6 +1253,35 @@ DASHBOARD_HTML = """<!doctype html>
       opacity: 0; pointer-events: none; transition: opacity .2s ease; z-index: 90;
     }
     .toast.show { opacity: 1; }
+    .studio-rail { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .studio-step {
+      padding: 5px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      background: var(--clay-well); border: 1px solid rgba(198,164,70,0.22); color: var(--muted);
+    }
+    .studio-step.active { background: #1a1816; color: var(--gold-soft); border-color: rgba(198,164,70,0.45); }
+    .studio-input, .studio-textarea, .studio-select {
+      width: 100%; background: var(--clay-well); color: var(--text);
+      border: 1px solid rgba(148,163,184,0.12); border-radius: 10px;
+      padding: 7px 10px; font-size: 12px; font-family: inherit; outline: none;
+    }
+    .studio-textarea { min-height: 64px; resize: vertical; line-height: 1.45; }
+    .studio-input:focus, .studio-textarea:focus { border-color: rgba(198,164,70,0.45); }
+    .lock-badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; background: #121a2d; color: var(--gold-soft);
+      border: 1px solid rgba(198,164,70,0.3);
+    }
+    .inherit-tree { display: flex; flex-direction: column; gap: 8px; }
+    .inherit-node {
+      padding: 8px 11px; border-radius: 12px; background: var(--clay-well);
+      border-left: 3px solid var(--gold); font-size: 11.5px;
+    }
+    .qc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+    .qc-chip {
+      padding: 6px 8px; border-radius: 10px; background: #070b15;
+      border: 1px solid rgba(148,163,184,0.08); font-size: 11px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
   </style>
 </head>
 <body>
@@ -1317,6 +1365,11 @@ DASHBOARD_HTML = """<!doctype html>
     let uploadSeq = 0;
     let activeUploads = 0;
     let batchRefreshTimer = null;
+    let studioCampaignId = "";
+    let studioSceneId = "";
+    let studioCharId = "";
+    let studioProdId = "";
+    let studioTab = "architect";
 
     function esc(s) {
       return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
@@ -1570,16 +1623,20 @@ DASHBOARD_HTML = """<!doctype html>
       sidebarHash = nextHash;
 
       const isOv = selected.type === "overview";
+      const isStudio = selected.type === "prompt-studio";
       const h = d.health || {};
+      const ppCount = (d.prompt_pipelines || []).length;
+      const taskKey = t => `${t.campaign_id || ""}::${t.task_id}`;
       const mkTask = t => {
-        const isAct = selected.type === "task" && selected.id === t.task_id;
+        const k = taskKey(t);
+        const isAct = selected.type === "task" && (selected.id === k || selected.id === t.task_id);
         return `
-          <button type="button" class="nav-item ${isAct ? "active" : ""}" data-sel-type="task" data-sel-id="${esc(t.task_id)}">
+          <button type="button" class="nav-item ${isAct ? "active" : ""}" data-sel-type="task" data-sel-id="${esc(k)}">
             <div class="nav-left">
               <span class="st-dot ${esc(t.status)}"></span>
               <div style="min-width:0">
                 <div class="nav-title">${esc(t.objective || t.task_id)}</div>
-                <div class="nav-sub">${esc(t.task_id)} • ${esc(t.status)}</div>
+                <div class="nav-sub">${esc(t.campaign_id ? t.campaign_id + " • " : "")}${esc(t.task_id)} • ${esc(t.status)}</div>
               </div>
             </div>
             <span class="cnt-pill">${(t.related_files || []).length}</span>
@@ -1618,6 +1675,16 @@ DASHBOARD_HTML = """<!doctype html>
             </div>
             <span class="cnt-pill">OS</span>
           </button>
+          <button type="button" class="nav-item ${isStudio ? "active" : ""}" data-sel-type="prompt-studio" data-sel-id="prompt-studio">
+            <div class="nav-left">
+              <span class="st-dot folder"></span>
+              <div style="min-width:0">
+                <div class="nav-title">Prompt Architect &amp; Flow Studio</div>
+                <div class="nav-sub">Parent-Child Locks • ${ppCount} pipeline(s)</div>
+              </div>
+            </div>
+            <span class="cnt-pill">FLOW</span>
+          </button>
         </div>
         <div>
           <button type="button" class="sb-group-btn ${closedGroups.has("refs") ? "collapsed" : ""}" data-sb-group="refs">
@@ -1647,8 +1714,369 @@ DASHBOARD_HTML = """<!doctype html>
 
       const pane = document.getElementById("mainPane");
 
+      if (selected.type === "prompt-studio") {
+        const pipelines = d.prompt_pipelines || [];
+        let activePipe = pipelines.find(p => p.campaign_id === studioCampaignId) || pipelines[0] || null;
+        if (activePipe) studioCampaignId = activePipe.campaign_id;
+        const scenes = activePipe ? (activePipe.scenes || []) : [];
+        const chars = activePipe ? (activePipe.characters || []) : [];
+        const prods = activePipe ? (activePipe.products || []) : [];
+        let activeScene = scenes.find(s => s.scene_id === studioSceneId) || scenes[0] || null;
+        if (activeScene) studioSceneId = activeScene.scene_id;
+        let activeChar = chars.find(c => c.character_id === studioCharId) || chars[0] || null;
+        if (activeChar) studioCharId = activeChar.character_id;
+        let activeProd = prods.find(p => p.product_id === studioProdId) || prods[0] || null;
+        if (activeProd) studioProdId = activeProd.product_id;
+
+        const railSteps = [
+          "Campaign Brief",
+          "AI Prompt Architect",
+          "Parent Prompts",
+          "Character & Product References",
+          "Storyboard",
+          "Scene Child Prompts",
+          "Flow Script Export",
+          "Review & Regeneration",
+        ];
+        const cp = activePipe ? (activePipe.campaign_parent || {}) : {};
+        const sp = activePipe ? (activePipe.story_parent || {}) : {};
+        const qc = activePipe ? (activePipe.quality_control || {}) : {};
+        const qcDims = qc.dimensions || {};
+
+        pane.innerHTML = `
+          <div class="clay-card head-card">
+            <div style="min-width:0;flex:1">
+              <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
+                <h1 style="margin:0;font-size:18px">Prompt Intelligence &amp; Google Flow Studio</h1>
+                ${activePipe ? `<span class="pill ${qc.passed ? "COMPLETED" : "WAITING_FOR_APPROVAL"}">QC: ${qc.overall_score ?? "—"}/10 • v${activePipe.pipeline_version || 1}</span>` : `<span class="pill PENDING">Ready to Architect</span>`}
+              </div>
+              <div class="studio-rail" style="margin-top:8px;margin-bottom:0">
+                ${railSteps.map((st, i) => `<span class="studio-step ${(activePipe || i === 0) ? "active" : ""}">${i + 1}. ${esc(st)}</span>`).join("")}
+              </div>
+            </div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+              ${activePipe ? `<button type="button" class="btn" id="stRunQcBtn">Run QC (1-10)</button>` : ""}
+              ${activePipe ? `<button type="button" class="btn" id="stPropagateBtn">Propagate Parent Changes</button>` : ""}
+              ${activePipe ? `<button type="button" class="btn btn-gold" id="stExportAllBtn">Export All Prompts (A-M)</button>` : ""}
+            </div>
+          </div>
+
+          <div class="split-pane">
+            <div class="pane-col">
+              <div class="col-title">
+                <span>1. Brief &amp; Parent / Reference Editors</span>
+                <div style="display:flex;gap:5px">
+                  <button type="button" class="btn ${studioTab === "architect" ? "btn-gold" : ""}" data-st-tab="architect">Brief</button>
+                  <button type="button" class="btn ${studioTab === "parent" ? "btn-gold" : ""}" data-st-tab="parent">Parent</button>
+                  <button type="button" class="btn ${studioTab === "char" ? "btn-gold" : ""}" data-st-tab="char">Character</button>
+                  <button type="button" class="btn ${studioTab === "prod" ? "btn-gold" : ""}" data-st-tab="prod">Product</button>
+                </div>
+              </div>
+              <div class="pane-scroll">
+                ${pipelines.length ? `
+                  <div class="well-box" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                    <span class="sub" style="font-weight:700">Campaign Pipeline:</span>
+                    <select id="stCampSelect" class="studio-select" style="flex:1">
+                      ${pipelines.map(p => `<option value="${esc(p.campaign_id)}" ${p.campaign_id === studioCampaignId ? "selected" : ""}>${esc(p.campaign_id)} (v${p.pipeline_version || 1})</option>`).join("")}
+                    </select>
+                  </div>` : ""}
+
+                ${studioTab === "architect" ? `
+                  <div class="well-box" style="display:flex;flex-direction:column;gap:8px">
+                    <div style="font-size:12px;font-weight:700">Conversational Brief -> 5-Level Flow Prompt Pipeline</div>
+                    <input id="stBriefProd" class="studio-input" placeholder="Product / Service (optional, inferred from brand)" />
+                    <input id="stBriefObj" class="studio-input" placeholder="Campaign Objective (e.g. Drive 30s Reel conversions)" />
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                      <input id="stBriefAud" class="studio-input" placeholder="Target Audience" />
+                      <input id="stBriefStyle" class="studio-input" placeholder="Preferred Content Style" />
+                    </div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+                      <input id="stBriefPlat" class="studio-input" value="instagram-reels" placeholder="Platform" />
+                      <input id="stBriefDur" class="studio-input" type="number" value="30" placeholder="Duration (s)" />
+                      <input id="stBriefCta" class="studio-input" placeholder="CTA (e.g. Start Free Today)" />
+                    </div>
+                    <textarea id="stBriefText" class="studio-textarea" placeholder="Conversational brief notes, hooks, references, or story direction..."></textarea>
+                    <button type="button" class="btn btn-gold" id="stGenerateBtn">Generate 5-Level Flow Prompt Pipeline</button>
+                  </div>` : ""}
+
+                ${(studioTab === "parent" && activePipe) ? `
+                  <div class="well-box" style="display:flex;flex-direction:column;gap:8px">
+                    <div style="display:flex;justify-content:space-between;align-items:center">
+                      <b>Level 1 Campaign Parent (v${cp.version || 1})</b>
+                      ${(cp.history || []).length ? `<button type="button" class="btn" id="stRbParentBtn" data-ver="${cp.history[cp.history.length - 1].version}">Rollback to v${cp.history[cp.history.length - 1].version}</button>` : ""}
+                    </div>
+                    <label class="sub">Creative Direction</label>
+                    <textarea id="stParentCreative" class="studio-textarea">${esc(cp.creative_direction || "")}</textarea>
+                    <label class="sub">Lighting Consistency</label>
+                    <input id="stParentLight" class="studio-input" value="${esc(cp.lighting || "")}" />
+                    <label class="sub">Camera Direction</label>
+                    <input id="stParentCam" class="studio-input" value="${esc(cp.camera_direction || "")}" />
+                    <label class="sub">Campaign CTA</label>
+                    <input id="stParentCta" class="studio-input" value="${esc(cp.cta || "")}" />
+                    <button type="button" class="btn btn-gold" id="stSaveParentBtn">Save Parent Prompt</button>
+                    <hr style="border-color:rgba(148,163,184,0.1);width:100%" />
+                    <b>Level 2 Story Parent (v${sp.version || 1})</b>
+                    <textarea id="stStoryConcept" class="studio-textarea">${esc(sp.story_concept || "")}</textarea>
+                    <button type="button" class="btn" id="stSaveStoryBtn">Save Story Parent</button>
+                  </div>` : ""}
+
+                ${(studioTab === "char" && activeChar) ? `
+                  <div class="well-box" style="display:flex;flex-direction:column;gap:8px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                      <select id="stCharSelect" class="studio-select" style="flex:1">
+                        ${chars.map(c => `<option value="${esc(c.character_id)}" ${c.character_id === activeChar.character_id ? "selected" : ""}>${esc(c.lock_id)} — ${esc(c.display_name)} (v${c.version})</option>`).join("")}
+                      </select>
+                      <span class="lock-badge">${esc(activeChar.lock_id)}</span>
+                    </div>
+                    <label class="sub">Physical &amp; Face Structure</label>
+                    <textarea id="stCharFace" class="studio-textarea">${esc(activeChar.face_structure || "")}</textarea>
+                    <label class="sub">Clothing (Wardrobe Lock)</label>
+                    <input id="stCharCloth" class="studio-input" value="${esc(activeChar.clothing || "")}" />
+                    <label class="sub">Voice Characteristics</label>
+                    <input id="stCharVoice" class="studio-input" value="${esc(activeChar.voice_characteristics || "")}" />
+                    <div class="sub">Reference Images: ${(activeChar.reference_images || []).length} (${esc(activeChar.reference_generation_status || "")})</div>
+                    <button type="button" class="btn btn-gold" id="stSaveCharBtn">Save Character Prompt</button>
+                  </div>` : ""}
+
+                ${(studioTab === "prod" && activeProd) ? `
+                  <div class="well-box" style="display:flex;flex-direction:column;gap:8px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                      <select id="stProdSelect" class="studio-select" style="flex:1">
+                        ${prods.map(p => `<option value="${esc(p.product_id)}" ${p.product_id === activeProd.product_id ? "selected" : ""}>${esc(p.lock_id)} — ${esc(p.product_name)} (v${p.version})</option>`).join("")}
+                      </select>
+                      <span class="lock-badge">${esc(activeProd.lock_id)}</span>
+                    </div>
+                    <label class="sub">Product Appearance</label>
+                    <textarea id="stProdApp" class="studio-textarea">${esc(activeProd.product_appearance || "")}</textarea>
+                    <label class="sub">Material &amp; Color</label>
+                    <input id="stProdColor" class="studio-input" value="${esc(activeProd.color || "")}" />
+                    <label class="sub">Mandatory Accuracy</label>
+                    <input id="stProdAcc" class="studio-input" value="${esc(activeProd.mandatory_product_accuracy || "")}" />
+                    <button type="button" class="btn btn-gold" id="stSaveProdBtn">Save Product Prompt</button>
+                  </div>` : ""}
+
+                ${activePipe ? `
+                  <div class="well-box">
+                    <div class="col-title"><span>Prompt Inheritance Visualization</span><span>${(activePipe.dependency_map?.edges || []).length} edges</span></div>
+                    <div class="inherit-tree">
+                      <div class="inherit-node"><b>L1 Campaign Parent (v${cp.version})</b><div class="sub">${esc(cp.narrative_structure || "")}</div></div>
+                      <div class="inherit-node" style="margin-left:12px"><b>L2 Story Parent (v${sp.version})</b><div class="sub">${esc(sp.story_concept || "")}</div></div>
+                      <div class="inherit-node" style="margin-left:24px"><b>L3 &amp; L4 Locks</b><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px">${chars.map(c => `<span class="lock-badge">${esc(c.lock_id)}</span>`).join("")}${prods.map(p => `<span class="lock-badge">${esc(p.lock_id)}</span>`).join("")}<span class="lock-badge">STYLE_001</span><span class="lock-badge">ENV_001</span></div></div>
+                      ${activeScene ? `<div class="inherit-node" style="margin-left:36px"><b>L5 Scene: ${esc(activeScene.scene_id)} (v${activeScene.version})</b><div class="sub">Inherits L1 v${activeScene.inherited_from?.campaign_parent_version} • L2 v${activeScene.inherited_from?.story_parent_version}</div></div>` : ""}
+                    </div>
+                  </div>` : ""}
+              </div>
+            </div>
+
+            <div class="pane-col">
+              <div class="col-title">
+                <span>2. Storyboard, Scene Child Editor &amp; Flow Export</span>
+                ${activeScene ? `<span class="pill COMPLETED">${esc(activeScene.scene_id)} • v${activeScene.version} • ${activeScene.duration_sec}s</span>` : ""}
+              </div>
+              <div class="pane-scroll">
+                ${activePipe && activeScene ? `
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+                    ${scenes.map(sc => `<button type="button" class="btn ${sc.scene_id === activeScene.scene_id ? "btn-gold" : ""}" data-st-scene="${esc(sc.scene_id)}">${esc(sc.scene_id)} (${sc.duration_sec}s)</button>`).join("")}
+                  </div>
+                  <div class="well-box" style="display:flex;flex-direction:column;gap:7px">
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+                      ${(activeScene.lock_refs?.character_locks || []).map(l => `<span class="lock-badge">${esc(l)}</span>`).join("")}
+                      ${(activeScene.lock_refs?.product_locks || []).map(l => `<span class="lock-badge">${esc(l)}</span>`).join("")}
+                      <span class="lock-badge">${esc(activeScene.lock_refs?.style_lock || "STYLE_001")}</span>
+                      <span class="lock-badge">${esc(activeScene.lock_refs?.environment_lock || "ENV_001")}</span>
+                    </div>
+                    <label class="sub">Character Actions</label>
+                    <textarea id="stSceneAct" class="studio-textarea">${esc(activeScene.character_actions || "")}</textarea>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                      <div><label class="sub">Camera Framing</label><input id="stSceneFrame" class="studio-input" value="${esc(activeScene.camera_framing || "")}" /></div>
+                      <div><label class="sub">Camera Movement</label><input id="stSceneMove" class="studio-input" value="${esc(activeScene.camera_movement || "")}" /></div>
+                    </div>
+                    <label class="sub">Lighting &amp; Sound</label>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                      <input id="stSceneLight" class="studio-input" value="${esc(activeScene.lighting || "")}" />
+                      <input id="stSceneSound" class="studio-input" value="${esc(activeScene.sound || "")}" />
+                    </div>
+                    <input id="stSceneDir" class="studio-input" placeholder="Optional regeneration directive for this scene only..." />
+                    <div style="display:flex;gap:7px;flex-wrap:wrap">
+                      <button type="button" class="btn btn-gold" id="stSaveSceneBtn">Save Scene</button>
+                      <button type="button" class="btn" id="stRegenSceneBtn">Regenerate This Scene</button>
+                      <a class="btn" href="/api/prompts/export-scene?brand=${encodeURIComponent(currentBrand)}&campaign=${encodeURIComponent(activePipe.campaign_id)}&scene=${encodeURIComponent(activeScene.scene_id)}" target="_blank" rel="noopener">Export Scene</a>
+                    </div>
+                  </div>
+                  <div class="well-box">
+                    <div class="col-title"><span>Compiled Google Flow Prompt</span><span>${activeScene.compiled_flow_prompt?.char_count || 0} chars</span></div>
+                    <div class="preview-well" style="max-height:210px"><pre>${esc(activeScene.compiled_flow_prompt?.prompt_text || "")}</pre></div>
+                  </div>
+                  <div class="well-box">
+                    <div class="col-title"><span>Autonomous QC (11 Dimensions, 1-10)</span><span>${qc.passed ? "PASS" : "CHECK"}</span></div>
+                    <div class="qc-grid">
+                      ${Object.entries(qcDims).map(([k, v]) => `<div class="qc-chip"><span>${esc(k.replace(/_/g, " "))}</span><b style="color:${Number(v) >= 7 ? "var(--green)" : "var(--red)"}">${v}/10</b></div>`).join("")}
+                    </div>
+                  </div>` : `<div class="well-box sub">Enter a conversational brief on the left and click <b>Generate 5-Level Flow Prompt Pipeline</b> to create Parent Prompts, Locks, Storyboard &amp; Flow-Ready Scene Prompts.</div>`}
+              </div>
+            </div>
+          </div>`;
+
+        document.getElementById("stCampSelect")?.addEventListener("change", (e) => {
+          studioCampaignId = e.target.value;
+          studioSceneId = "";
+          renderMain(lastPayload, true);
+        });
+        document.getElementById("stCharSelect")?.addEventListener("change", (e) => {
+          studioCharId = e.target.value;
+          renderMain(lastPayload, true);
+        });
+        document.getElementById("stProdSelect")?.addEventListener("change", (e) => {
+          studioProdId = e.target.value;
+          renderMain(lastPayload, true);
+        });
+        document.getElementById("stGenerateBtn")?.addEventListener("click", async () => {
+          const payload = {
+            brand_id: currentBrand,
+            brief: {
+              product_service: document.getElementById("stBriefProd")?.value || "",
+              campaign_objective: document.getElementById("stBriefObj")?.value || "",
+              target_audience: document.getElementById("stBriefAud")?.value || "",
+              content_style: document.getElementById("stBriefStyle")?.value || "",
+              platform: document.getElementById("stBriefPlat")?.value || "instagram-reels",
+              duration_sec: Number(document.getElementById("stBriefDur")?.value || 30),
+              cta: document.getElementById("stBriefCta")?.value || "",
+              raw_brief_text: document.getElementById("stBriefText")?.value || "",
+            },
+          };
+          const r = await fetch("/api/prompts/generate", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) }).then(x => x.json());
+          if (r.campaign_id) {
+            studioCampaignId = r.campaign_id;
+            studioSceneId = "";
+            showToast("Generated Flow Prompt Pipeline: " + r.campaign_id);
+            refresh(true);
+          } else {
+            showToast(r.error || "Failed to generate pipeline");
+          }
+        });
+        document.getElementById("stSaveParentBtn")?.addEventListener("click", async () => {
+          const r = await fetch("/api/prompts/parent/update", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({
+              brand_id: currentBrand, campaign_id: activePipe.campaign_id, target: "campaign_parent",
+              updates: {
+                creative_direction: document.getElementById("stParentCreative")?.value || "",
+                lighting: document.getElementById("stParentLight")?.value || "",
+                camera_direction: document.getElementById("stParentCam")?.value || "",
+                cta: document.getElementById("stParentCta")?.value || "",
+              },
+            }),
+          }).then(x => x.json());
+          showToast(r.updated ? ("Saved Parent v" + r.version + " (click Propagate to update affected scenes)") : (r.error || "No parent changes"));
+          refresh(true);
+        });
+        document.getElementById("stSaveStoryBtn")?.addEventListener("click", async () => {
+          const r = await fetch("/api/prompts/parent/update", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({
+              brand_id: currentBrand, campaign_id: activePipe.campaign_id, target: "story_parent",
+              updates: { story_concept: document.getElementById("stStoryConcept")?.value || "" },
+            }),
+          }).then(x => x.json());
+          showToast(r.updated ? ("Saved Story Parent v" + r.version) : (r.error || "No story changes"));
+          refresh(true);
+        });
+        document.getElementById("stRbParentBtn")?.addEventListener("click", async (e) => {
+          const ver = Number(e.target.getAttribute("data-ver"));
+          const r = await fetch("/api/prompts/rollback", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ brand_id: currentBrand, campaign_id: activePipe.campaign_id, target: "campaign_parent", to_version: ver }),
+          }).then(x => x.json());
+          showToast(r.rolled_back ? ("Rolled back Parent to v" + ver) : (r.error || "Rollback failed"));
+          refresh(true);
+        });
+        document.getElementById("stSaveCharBtn")?.addEventListener("click", async () => {
+          const r = await fetch("/api/prompts/character/update", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({
+              brand_id: currentBrand, campaign_id: activePipe.campaign_id, character_id: activeChar.character_id,
+              updates: {
+                face_structure: document.getElementById("stCharFace")?.value || "",
+                clothing: document.getElementById("stCharCloth")?.value || "",
+                voice_characteristics: document.getElementById("stCharVoice")?.value || "",
+              },
+            }),
+          }).then(x => x.json());
+          showToast(r.updated ? ("Saved Character " + r.lock_id + " v" + r.version) : (r.error || "No character changes"));
+          refresh(true);
+        });
+        document.getElementById("stSaveProdBtn")?.addEventListener("click", async () => {
+          const r = await fetch("/api/prompts/product/update", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({
+              brand_id: currentBrand, campaign_id: activePipe.campaign_id, product_id: activeProd.product_id,
+              updates: {
+                product_appearance: document.getElementById("stProdApp")?.value || "",
+                color: document.getElementById("stProdColor")?.value || "",
+                mandatory_product_accuracy: document.getElementById("stProdAcc")?.value || "",
+              },
+            }),
+          }).then(x => x.json());
+          showToast(r.updated ? ("Saved Product " + r.lock_id + " v" + r.version) : (r.error || "No product changes"));
+          refresh(true);
+        });
+        document.getElementById("stPropagateBtn")?.addEventListener("click", async () => {
+          const r = await fetch("/api/prompts/parent/propagate", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ brand_id: currentBrand, campaign_id: activePipe.campaign_id }),
+          }).then(x => x.json());
+          showToast(r.propagated ? ("Propagated to " + (r.affected_scenes || []).length + " scene(s); preserved " + (r.preserved_scenes || []).length) : "No pending parent changes");
+          refresh(true);
+        });
+        document.getElementById("stSaveSceneBtn")?.addEventListener("click", async () => {
+          const r = await fetch("/api/prompts/scene/update", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({
+              brand_id: currentBrand, campaign_id: activePipe.campaign_id, scene_id: activeScene.scene_id,
+              updates: {
+                character_actions: document.getElementById("stSceneAct")?.value || "",
+                camera_framing: document.getElementById("stSceneFrame")?.value || "",
+                camera_movement: document.getElementById("stSceneMove")?.value || "",
+                lighting: document.getElementById("stSceneLight")?.value || "",
+                sound: document.getElementById("stSceneSound")?.value || "",
+              },
+            }),
+          }).then(x => x.json());
+          showToast(r.scene_id ? ("Updated & recompiled " + r.scene_id + " v" + r.version) : (r.error || "Save failed"));
+          refresh(true);
+        });
+        document.getElementById("stRegenSceneBtn")?.addEventListener("click", async () => {
+          const r = await fetch("/api/prompts/scene/regenerate", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({
+              brand_id: currentBrand, campaign_id: activePipe.campaign_id, scene_id: activeScene.scene_id,
+              directive: document.getElementById("stSceneDir")?.value || "",
+            }),
+          }).then(x => x.json());
+          showToast(r.regenerated_scene_id ? ("Regenerated " + r.regenerated_scene_id + " v" + r.new_version) : (r.error || "Regeneration failed"));
+          refresh(true);
+        });
+        document.getElementById("stRunQcBtn")?.addEventListener("click", async () => {
+          const r = await fetch("/api/prompts/qc", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ brand_id: currentBrand, campaign_id: activePipe.campaign_id }),
+          }).then(x => x.json());
+          showToast("QC Overall: " + (r.overall_score ?? "—") + "/10");
+          refresh(true);
+        });
+        document.getElementById("stExportAllBtn")?.addEventListener("click", async () => {
+          const r = await fetch("/api/prompts/export", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ brand_id: currentBrand, campaign_id: activePipe.campaign_id }),
+          }).then(x => x.json());
+          showToast("Exported A-M Script Package: " + (r.master_md || ""));
+          refresh(true);
+        });
+        return;
+      }
+
       if (selected.type === "task") {
-        const t = (d.tasks || []).find(x => x.task_id === selected.id) || (d.tasks || [])[0];
+        const t = (d.tasks || []).find(x => `${x.campaign_id || ""}::${x.task_id}` === selected.id || x.task_id === selected.id) || (d.tasks || [])[0];
         if (!t) {
           selected = { type: "overview", id: "overview" };
           return renderMain(d, true);
@@ -1695,7 +2123,7 @@ DASHBOARD_HTML = """<!doctype html>
 
                 <div class="well-box">
                   <div class="sub" style="font-weight:700;margin-bottom:3px">Completion Evidence &amp; Dependencies</div>
-                  <div style="font-size:12.5px">${esc(t.completion_evidence || "Awaiting completion evidence")}</div>
+                  <div style="font-size:12.5px">${esc((t.completion_evidence && typeof t.completion_evidence === "object") ? (t.completion_evidence.summary ? `${t.completion_evidence.decision ? t.completion_evidence.decision + ": " : ""}${t.completion_evidence.summary}` : JSON.stringify(t.completion_evidence)) : (t.completion_evidence || "Awaiting completion evidence"))}</div>
                   <div class="sub" style="margin-top:5px">Dependencies: ${esc((t.dependencies || []).join(", ") || "None")}</div>
                 </div>
 
@@ -2089,9 +2517,9 @@ DASHBOARD_HTML = """<!doctype html>
                       <button class="btn btn-gold" data-approve-prop="${esc(p.proposal_id)}">Approve</button>
                     </div>`).join("")}
                 </div>
-                ${(d.qa_reports || []).slice(0, 2).map(q => `
+                ${(d.qa_reports || []).slice(0, 4).map(q => `
                   <div class="prob ${q.publication_ready ? "info" : "error"}">
-                    <b>QA ${esc(q.verdict)} (${q.publication_ready ? "Publication Ready" : "Blocked"})</b>
+                    <b>QA ${esc(q.verdict)} (${q.publication_ready ? "Publication Ready" : "Blocked"})</b>${q.campaign_id ? ` <span class="sub">• ${esc(q.campaign_id)}</span>` : ""}
                     <div class="sub">Infra: ${(q.infrastructure_health || {}).score ?? "—"}% • Creative: ${(q.creative_quality || {}).score ?? "—"}%</div>
                   </div>`).join("")}
                 ${(d.analytics || []).slice(0, 2).map(a => `
@@ -2330,6 +2758,18 @@ DASHBOARD_HTML = """<!doctype html>
           renderSidebar(lastPayload);
           renderMain(lastPayload, true);
         }
+        return;
+      }
+      const stTab = e.target.closest("[data-st-tab]");
+      if (stTab) {
+        studioTab = stTab.getAttribute("data-st-tab") || "architect";
+        if (lastPayload) renderMain(lastPayload, true);
+        return;
+      }
+      const stSc = e.target.closest("[data-st-scene]");
+      if (stSc) {
+        studioSceneId = stSc.getAttribute("data-st-scene") || "";
+        if (lastPayload) renderMain(lastPayload, true);
         return;
       }
       const uqDis = e.target.closest("[data-uq-dismiss]");
@@ -2587,6 +3027,27 @@ def make_handler(workspace_root: str | Path | None = None):
                 self.wfile.write(data)
                 return
 
+            if parsed.path == "/api/prompts/export-scene":
+                brand = qs.get("brand", [""])[0]
+                camp = qs.get("campaign", [""])[0]
+                scene = qs.get("scene", [""])[0]
+                root = resolve_dashboard_workspace(workspace_root)
+                pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                pline = pp.get_prompt_pipeline(brand, camp, workspace_root=root)
+                sc = next((s for s in pline.get("scenes", []) if s.get("scene_id") == slugify(scene)), None)
+                if not sc:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                body = json.dumps({"brand_id": slugify(brand), "campaign_id": camp, "scene_id": sc["scene_id"], "version": sc["version"], "compiled_flow_prompt": sc["compiled_flow_prompt"]}, indent=2, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
             if parsed.path in ("/", "/index.html"):
                 body = DASHBOARD_HTML.encode("utf-8")
                 self.send_response(200)
@@ -2767,6 +3228,99 @@ def make_handler(workspace_root: str | Path | None = None):
                             performance_metrics=body_json.get("performance_metrics"),
                             cta_tested=body_json.get("cta_tested", ""),
                             messaging_angle=body_json.get("messaging_angle", ""),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/prompts/generate":
+                    pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = pp.run_autonomous_script_pipeline(
+                            body_json.get("brand_id", ""),
+                            body_json.get("brief", ""),
+                            campaign_id=body_json.get("campaign_id"),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/prompts/parent/update":
+                    pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = pp.update_parent_prompt(
+                            body_json.get("brand_id", ""),
+                            body_json.get("campaign_id", ""),
+                            body_json.get("updates", {}),
+                            target=body_json.get("target", "campaign_parent"),
+                            reason=body_json.get("reason", "Dashboard parent prompt update"),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/prompts/parent/propagate":
+                    pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = pp.propagate_parent_changes(
+                            body_json.get("brand_id", ""),
+                            body_json.get("campaign_id", ""),
+                            changed_fields=body_json.get("changed_fields"),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/prompts/character/update":
+                    pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = pp.update_character_prompt(
+                            body_json.get("brand_id", ""),
+                            body_json.get("campaign_id", ""),
+                            body_json.get("character_id", ""),
+                            body_json.get("updates", {}),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/prompts/product/update":
+                    pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = pp.update_product_prompt(
+                            body_json.get("brand_id", ""),
+                            body_json.get("campaign_id", ""),
+                            body_json.get("product_id", ""),
+                            body_json.get("updates", {}),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/prompts/scene/update":
+                    pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = pp.update_scene_prompt(
+                            body_json.get("brand_id", ""),
+                            body_json.get("campaign_id", ""),
+                            body_json.get("scene_id", ""),
+                            body_json.get("updates", {}),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/prompts/scene/regenerate":
+                    pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = pp.regenerate_single_scene(
+                            body_json.get("brand_id", ""),
+                            body_json.get("campaign_id", ""),
+                            body_json.get("scene_id", ""),
+                            directive=body_json.get("directive", ""),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/prompts/rollback":
+                    pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = pp.rollback_prompt_version(
+                            body_json.get("brand_id", ""),
+                            body_json.get("campaign_id", ""),
+                            body_json.get("target", ""),
+                            int(body_json.get("to_version", 1)),
+                            workspace_root=root,
+                        )
+                elif parsed.path == "/api/prompts/qc":
+                    pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                    with _BRAND_WRITE_LOCK:
+                        _, _, cdir, pline = pp._load_pipeline(body_json.get("brand_id", ""), body_json.get("campaign_id", ""), workspace_root=root)
+                        res = pp.evaluate_prompt_pipeline_qc(pline, auto_revise=bool(body_json.get("auto_revise", True)))
+                        pp._save_pipeline(cdir, pline)
+                elif parsed.path == "/api/prompts/export":
+                    pp = _load_mod("prompt_pipeline", "prompt_pipeline.py")
+                    with _BRAND_WRITE_LOCK:
+                        res = pp.export_script_package(
+                            body_json.get("brand_id", ""),
+                            body_json.get("campaign_id", ""),
                             workspace_root=root,
                         )
                 else:

@@ -14,9 +14,20 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from agency_core import read_json, resolve_brand_dir, resolve_campaign_dir, resolve_workspace, slugify, utc_now_iso
+from agency_core import (
+    detect_backstage_or_realism_leaks,
+    detect_creative_tech_leaks,
+    read_json,
+    resolve_brand_dir,
+    resolve_campaign_dir,
+    resolve_workspace,
+    slugify,
+    utc_now_iso,
+)
 from browser_engine.browser_guard import verify_downloaded_asset
+from character_identity import validate_campaign_identity_consistency
 from content_ops import lint_humanized_copy
+from edit_kit.project_builder import validate_motion_ledger, verify_video_qa
 from security.sanitizer import SECRET_PATTERNS, detect_prompt_injection
 
 
@@ -75,6 +86,9 @@ def run_independent_qa(
     safe_zone_verified: bool = True,
     accessibility_alt_text: str = "",
     copyright_cleared: bool = True,
+    cues_path: str | Path | None = None,
+    sfx_path: str | Path | None = None,
+    target_lufs: float = -14.0,
     extra_findings: list[dict[str, Any]] | None = None,
     save_report: bool = True,
     workspace_root: str | Path | None = None,
@@ -210,6 +224,49 @@ def run_independent_qa(
                     f"Remove '{p_claim}' and replace with an approved claim from brand-memory.json.",
                 )
 
+    if copy_text or cta_text:
+        tech_leaks = detect_creative_tech_leaks(f"{copy_text}\n{cta_text}")
+        if tech_leaks:
+            _add_finding(
+                "factual_accuracy",
+                "creative",
+                "High",
+                f"Coding/technical/hex token leaked into audience creative copy: {'; '.join(tech_leaks[:4])}",
+                "Replace hex codes, code syntax, and technical jargon with natural, emotionally resonant consumer/Hindi-Hinglish copy.",
+            )
+        bts_leaks = detect_backstage_or_realism_leaks(f"{copy_text}\n{cta_text}")
+        if bts_leaks:
+            _add_finding(
+                "visual_quality",
+                "creative",
+                "Critical",
+                f"Backstage/production equipment reference violates the strict no-backstage rule: {'; '.join(bts_leaks[:4])}",
+                "Remove all crew, camera rig, monitor, or behind-the-scenes references so every frame stays inside the story world.",
+            )
+
+    cues_p = camp_dir / "strategy" / "cues.json"
+    if cues_p.exists():
+        cues_obj = read_json(cues_p) or []
+        cues_text = " ".join(str(c.get("fx", "")) for c in cues_obj if isinstance(c, dict))
+        cue_leaks = detect_creative_tech_leaks(cues_text)
+        if cue_leaks:
+            _add_finding(
+                "factual_accuracy",
+                "creative",
+                "High",
+                f"Coding/technical/hex token leaked into on-screen video overlays (cues.json): {'; '.join(cue_leaks[:4])}",
+                "Rewrite on-screen cues in natural audience language (Hindi/Hinglish/plain English) without technical terms.",
+            )
+        cue_bts = detect_backstage_or_realism_leaks(cues_text)
+        if cue_bts:
+            _add_finding(
+                "visual_quality",
+                "creative",
+                "Critical",
+                f"Backstage exposure term leaked into video cues (cues.json): {'; '.join(cue_bts[:4])}",
+                "Remove all backstage/crew references from video overlay cues.",
+            )
+
     if copy_text and not cta_text.strip():
         _add_finding(
             "cta_clarity",
@@ -254,6 +311,64 @@ def run_independent_qa(
             "Copyright/licensing clearance not confirmed for creative assets.",
             "Replace with licensed stock, original brand assets, or verified royalty-free media.",
         )
+
+    # 3. Edit-Kit Motion Doctrine & Video/Audio Technical QA (when video assets or ledger exist)
+    ledger_p = camp_dir / "strategy" / "ledger.json"
+    if ledger_p.exists():
+        ledger_obj = read_json(ledger_p) or {}
+        l_check = validate_motion_ledger(ledger_obj)
+        if not l_check["valid"]:
+            for err in l_check["errors"]:
+                _add_finding(
+                    "technical_quality",
+                    "creative",
+                    "High",
+                    f"Motion Doctrine Seam Gate violation: {err}",
+                    "Align exit and entry axis/direction in strategy/ledger.json before rendering.",
+                )
+
+    video_qa_results: list[dict[str, Any]] = []
+    expected_res = {"9:16": "1080x1920", "16:9": "1920x1080", "4:5": "1080x1350", "1:1": "1080x1080"}.get(aspect_ratio)
+    for raw_rel in (asset_paths or []):
+        cand = (camp_dir / raw_rel) if (camp_dir / raw_rel).exists() else (brand_dir / raw_rel)
+        if cand.exists() and cand.suffix.lower() == ".mp4":
+            vqa = verify_video_qa(
+                cand,
+                expected_resolution=expected_res,
+                target_lufs=target_lufs,
+                cues_path=cues_path or (camp_dir / "strategy" / "cues.json" if (camp_dir / "strategy" / "cues.json").exists() else None),
+                sfx_path=sfx_path,
+            )
+            video_qa_results.append({"asset": raw_rel, **vqa})
+            for chk in vqa.get("checks", []):
+                if not chk.get("passed", True):
+                    _add_finding(
+                        "technical_quality",
+                        "infrastructure",
+                        "High",
+                        f"Edit-Kit video QA '{chk['name']}' failed on '{raw_rel}': {chk['detail']}",
+                        "Re-mix audio (-14 LUFS / SFX sync <= 33ms) and finalize with Edit-Kit closed-GOP export.",
+                    )
+
+    # 4. Campaign-Wide Character Identity Consistency Audit (active whenever a Character Identity Bible exists)
+    identity_validation: dict[str, Any] | None = None
+    if (camp_dir / "references" / "character-identity-bible.json").exists():
+        require_av_sync = (camp_dir / "strategy" / "scene-graph.json").exists()
+        identity_validation = validate_campaign_identity_consistency(
+            norm_brand,
+            campaign_id,
+            require_av_sync=require_av_sync,
+            workspace_root=root,
+        )
+        if not identity_validation["passed"]:
+            for fs in identity_validation.get("failed_scenes", []):
+                _add_finding(
+                    "brand_consistency",
+                    "creative",
+                    "Critical",
+                    f"Character identity consistency failed on scene '{fs.get('scene_id')}': {fs.get('reason')} {fs.get('failed_attributes', [])}".strip(),
+                    "Regenerate only the failing scene with strengthened canonical character conditioning or route to human review.",
+                )
 
     for ef in (extra_findings or []):
         _add_finding(
@@ -319,6 +434,8 @@ def run_independent_qa(
         "findings": findings,
         "reasons": [f"[{f['severity']}] {f['issue']}" for f in findings] or ["All infrastructure and creative checks passed."],
         "revision_instructions": [f["remediation"] for f in findings],
+        "video_qa": video_qa_results,
+        "identity_validation": identity_validation,
         "reviewed_at": utc_now_iso(),
     }
 

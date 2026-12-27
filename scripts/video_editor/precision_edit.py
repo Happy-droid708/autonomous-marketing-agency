@@ -16,40 +16,13 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from agency_core import resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic, write_text_atomic
+from agency_core import find_binary, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic, write_text_atomic
 from security.sanitizer import resolve_safe_path
 
 
 def find_ffmpeg_binary(name: str = "ffmpeg") -> str | None:
     """Locate ffmpeg or ffprobe on PATH, common Windows package directories, or imageio-ffmpeg."""
-    direct = shutil.which(name)
-    if direct:
-        return direct
-    exe = f"{name}.exe" if sys.platform == "win32" else name
-    home = Path.home()
-    candidates = [
-        Path("C:/ffmpeg/bin") / exe,
-        Path("C:/Program Files/ffmpeg/bin") / exe,
-        home / "scoop" / "shims" / exe,
-        home / "AppData" / "Local" / "Microsoft" / "WinGet" / "Links" / exe,
-    ]
-    for cand in candidates:
-        if cand.exists() and cand.is_file():
-            return str(cand.resolve())
-    winget_root = home / "AppData" / "Local" / "Microsoft" / "WinGet" / "Packages"
-    if winget_root.exists():
-        for found in winget_root.glob(f"*FFmpeg*/**/{exe}"):
-            if found.is_file():
-                return str(found.resolve())
-    if name == "ffmpeg":
-        try:
-            import imageio_ffmpeg  # type: ignore
-            ff = imageio_ffmpeg.get_ffmpeg_exe()
-            if ff and Path(ff).exists():
-                return str(Path(ff).resolve())
-        except Exception:
-            pass
-    return None
+    return find_binary(name)
 
 
 PLATFORM_PRESETS: dict[str, dict[str, Any]] = {

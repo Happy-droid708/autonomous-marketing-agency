@@ -1205,6 +1205,31 @@ def build_agent_context(
                         if f.is_file() and f.name.lower() != "readme.md"
                     ]
             slice_data["video_editing"] = ve_inventory
+        camp_dir = resolve_campaign_dir(root, campaign_id, norm_brand)
+        bible_obj = read_json(camp_dir / "references" / "character-identity-bible.json")
+        if bible_obj:
+            registry_obj = read_json(camp_dir / "references" / "character-asset-registry.json", default={})
+            slice_data["character_identity_bible"] = {
+                "version": bible_obj.get("version", 1),
+                "locked": bible_obj.get("locked"),
+                "phase_state": bible_obj.get("phase_state", {}),
+                "identity_hash": bible_obj.get("identity_hash"),
+                "visual_style": bible_obj.get("visual_style"),
+                "characters": [
+                    {
+                        "character_id": c.get("character_id"),
+                        "role": c.get("role"),
+                        "personality": c.get("personality"),
+                        "canonical_face_reference": c.get("canonical_face_reference"),
+                        "reference_views": c.get("reference_views", {}),
+                        "additional_identity_reference_views": c.get("additional_identity_reference_views", []),
+                        "wardrobe_identity": c.get("wardrobe_identity"),
+                        "voice_characteristics": c.get("voice_characteristics"),
+                    }
+                    for c in bible_obj.get("characters", [])
+                ],
+                "character_asset_registry": registry_obj.get("characters", {}),
+            }
     if any(k in role_l for k in ("seo", "keyword", "competitor", "strategist", "blog", "content", "research", "ads", "quora")):
         comp_dir = brand_dir / "intelligence" / "competitors"
         comp_domains = [p.stem for p in sorted(comp_dir.glob("*.json"))][:15] if comp_dir.exists() else []

@@ -6,8 +6,9 @@ Animate the uploaded reference image of {product_name} with subtle, physically p
 - Camera: Slow 10-degree orbital push-in over {duration_sec} seconds.
 - Lighting: Gentle caustic light sweep across the gemstone facets; soft shimmer on metal setting.
 - Background: Keep {background_style} steady and clean so brand headline/logo safe zones remain undisturbed.
-- Continuity: Lock product shape, cut, and colour exactly to the input frame.
-- Avoid: Morphing facets, melting metal edges, flicker, random text artifacts.
+- Continuity: Lock product/character geometry, skin/fabric microtexture, lighting direction, and color exactly to the input frame.
+- Realism & No-Backstage: Physically accurate grip/contact shadows; zero floating objects, zero plastic smoothing, zero backstage crew/rigs/monitors/equipment reflections.
+- Avoid: Morphing facets, melting metal edges, flicker, artificial digital glitches, hex/coding text, or random visual artifacts.
 ```
 
 ## Mandatory Browser Execution Checklist (Gemini & Google Flow)

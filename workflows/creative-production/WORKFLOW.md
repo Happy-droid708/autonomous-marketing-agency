@@ -1,6 +1,6 @@
-# Workflow: Creative Production & Dual-Browser Engine (ChatGPT + Google Flow)
+# Workflow: Creative Production & Edit-Kit / Dual-Browser Engine
 
-## Principle: Research -> Strategy -> Brand Identity -> Approval -> ChatGPT Co-Creation -> Google Flow 30s Story Production -> Independent QA
+## Principle: Research -> Theme & Storyboard -> Approval -> Multi-Track Build (MotionKit + Flow 30s + Real-Asset) -> Frame-Synced Sound -> Independent QA
 
 ## Agents Activated
 - Agent 10: Creative Director
@@ -11,32 +11,53 @@
 - Agent 15: Quality Assurance Director (MUST differ from creator agent)
 
 ## Non-Negotiable Quality Standards
-1. **No 8-Second Static Slideshows:** Never pass off single-image Ken Burns zoom loops with synthetic sine drones as finished campaign video ads. Real high-CTR video ads MUST be **30 seconds (`15s Act 1 + 15s Act 2`)**, story-edited inside **Google Flow SceneBuilder**, with **multi-character spoken voices** and real visual progression.
-2. **No Cramped Generic Post Overlays:** Static campaign posts must look like authentic agency outdoor/editorial/social campaigns—never generic stock backdrops with cramped text. Always place the brand's actual uploaded logo (`brands/<id>/logos/`) cleanly with mobile-first legibility at `4:5` (`1080×1350`) or `1:1` (`1080×1080`).
-3. **Strict Anti-Copy Rule:** Extract only the visual grammar, pacing, and psychological hook from user-supplied references; never copy reference brands, actors, slogans, or layouts.
+1. **No 8-Second Static Slideshows:** Never pass off single-image Ken Burns zoom loops with synthetic sine drones as finished campaign video ads. Campaign video ads MUST either be **code-built Edit-Kit / HyperFrames + MotionKit** sequences (with Motion Doctrine `cut-the-curve` seams, kinetic typography, and `-14 LUFS` frame-synced SFX) OR **30-second (`15s Act 1 + 15s Act 2`)** multi-character stories edited inside **Google Flow SceneBuilder** (and finished with Edit-Kit audio/captions/QA).
+2. **Edit-Kit House Rules & Safe Zones:** Kinetic typography only (never boxed karaoke), zero text over faces/mouths/logos, safe margins (`9:16` x 150–930, y 210–1530; `16:9` x 96–1824, y 54–1026), no em/en dashes in on-screen copy, no idle wobble, smooth eased zooms on impact lines.
+3. **Strict Anti-Copy Rule:** Extract only the visual grammar, pacing, and psychological hook from references (`video-style-dna.json`); never copy reference brands, actors, slogans, or layouts.
+
+## Mandatory Generation Order (Multi-Scene Character Video Campaigns)
+
+When producing character-driven campaign videos (`init-dag --workflow character-video` / `mandatory-6-phase`), follow these strict sequential phases and approval gates without skipping order (`scripts/character_identity.py`):
+
+1. **PHASE 1 — Character Creation (Approval Gate):**
+   - Generate the primary character visual identity and 6 required canonical views (`front_portrait`, `three_quarter_view`, `side_profile`, `full_body`, `expression_sheet`, `wardrobe_reference`).
+   - Lock the immutable Character Identity Bible (`agency.py lock-character-bible`) and generate/approve all 6 voice parameters (`voice_identity`, `accent`, `pitch`, `tone`, `speaking_rhythm`, `emotional_range`) via `agency.py approve-character-phase --visual --voice`.
+   - Assets persist in `campaigns/<cid>/references/character-asset-registry.json` and reusable `brands/<bid>/references/character-registry.json` (`agency.py import-character`). Explicit character updates require versioning (`agency.py revise-character`).
+   - **Hard Gate:** Do not proceed to storyline or scene planning until visual and voice identities are both approved.
+2. **PHASE 2 — Story Development:**
+   - After Phase 1 approval, run `agency.py develop-storyline` using the approved character's appearance, personality, voice, emotional range, role, campaign objective, and brand context to lock `story_arc`, `character_motivation`, `acts` (beginning/middle/ending), `scene_sequence`, `dialogue`, `emotional_progression`, and `continuity_requirements`.
+3. **PHASE 3 — Scene Planning:**
+   - Convert the approved storyline into a structured scene graph (`agency.py plan-scene-graph` -> `strategy/scene-graph.json`), defining `scene_id`, `parent_campaign_id`, `character_ids`, `location`, `action`, `dialogue`, `voice_reference`, `camera_instructions`, `lighting`, `character_expression`, `starting_continuity_state`, `ending_continuity_state`, and `required_visual_references`. Child scenes inherit parent identity and cannot override it.
+4. **PHASE 4 — Video Generation:**
+   - Build partitioned `GenerationContext` payloads (`agency.py build-scene-context --provider google_flow`) using canonical character reference images, approved voice reference/ID, storyline context, previous approved scene continuity (supplementary only), and identity constraints. Never assume text prompts alone guarantee identity consistency.
+5. **PHASE 5 — Audio-Video Synchronization:**
+   - Validate delivered script dialogue, voice profile consistency, lip-sync offset (where applicable), emotional delivery match, and cross-scene audio LUFS continuity (`agency.py validate-av-sync`).
+6. **PHASE 6 — Campaign Quality Control:**
+   - Validate campaign-wide character identity, voice consistency, story/wardrobe continuity, transitions, dialogue, and AV sync (`agency.py validate-campaign-identity --require-av-sync` + `qa_engine.py`); failed scenes enter bounded targeted regeneration or `HUMAN_REVIEW_REQUIRED`.
 
 ## Steps
-1. **Load Isolated Brand Context**:
+1. **Load Isolated Brand Context & Visual Theme DNA**:
    - Build compressed brand slice via `workspace_manager.py agent-context --brand-id <id> --campaign-id <cid> --role creative`.
-2. **Analyze Supplied References & Morph Into Audience-Native Concepts**:
-   - Inspect all user-supplied files in `brands/<brand_id>/references/user-supplied/` (images, videos, audio, documents) and `brands/<brand_id>/logos/`.
-   - Extract structural mechanics (frame-peel, chaos-contrast, 3D corner portal, perspective flip, mohalla tour, desk slam, mentor hook) and morph each into culturally resonant, audience-native stories.
-3. **Browser Pre-Flight Check (`chrome-devtools` MCP)**:
-   - Before attempting browser automation on `chatgpt.com` or `flow.google.com`, verify that `list_pages`, `select_page`, `take_snapshot`, `take_screenshot`, `navigate_page`, `click`, `fill`, `upload_file`, and `evaluate_script` are ALL enabled in `chrome_devtools`.
-   - **If any core interaction/inspection tool is disabled**, STOP browser automation immediately and report the exact disabled tools to the user. Never fabricate browser completion or silently downgrade to an 8s static FFmpeg slideshow.
-4. **Phase A — ChatGPT Browser (`chatgpt.com`) Post & Prompt Co-Creation**:
-   - Open or select the user's authenticated `chatgpt.com` tab (`prompts/chatgpt/post-and-prompt-creation.md`).
-   - Upload the brand logo + reference visuals, co-create/iterate:
-     - 5+ culturally sharp high-CTR post concepts & visual generations (`4:5` / `1:1`), inspecting every generated image for logo fidelity and mobile scroll-stop contrast.
-     - Refined 30-second (`15s + 15s`) two-act video scripts with natural multi-character dialogue and timing beats.
-5. **Phase B — Google Flow (`flow.google.com`) 30s (`15s + 15s`) Multi-Voice Story Editing**:
-   - Open or select `https://flow.google.com/` (`https://labs.google/fx/tools/flow`).
-   - Build each **30-second (`15s + 15s`)** ad inside **Google Flow SceneBuilder**:
-     - **Act 1 (0–15s — Hook & Conflict, Clips 1–2):** Pattern-interrupt visual hook (0–2s) + two-character spoken conflict (with explicit `[SPEAKER A]` / `[SPEAKER B]` voice specs, regional accent/tone, and ambient SFX).
-     - **Act 2 (15–30s — Turn, Proof & CTA, Clips 3–4):** Extend/jump-cut in Flow SceneBuilder to the brand solution, product UI/proof moment, second character payoff reaction, and clean brand logo + CTA end beat.
-   - Edit clip order, transitions, jump-cuts, and audio pacing **inside Google Flow SceneBuilder**, verify playback visually + audibly, and download finished `9:16` MP4s into `brands/<brand_id>/campaigns/<campaign_id>/generated-assets/flow-videos/`.
-6. **Continuity & Independent QA Review**:
-   - Agent 14 verifies character/wardrobe/voice continuity between Act 1 (0–15s) and Act 2 (15–30s), exact `1080×1920` safe zones, and logo accuracy.
-   - Agent 15 independently scores all 8 criteria (`PASS` / `NEEDS_REVISION` / `FAIL`) and rejects any video <28s, single-image zoom loops, or missing multi-character voices.
-7. **Final Approval Gate**:
+   - Ensure `references/intel/brand-theme.json` and `video-style-dna.json` exist via `agency.py analyze-theme --brand-id <id>` / `reference_engine.py synthesize-local`.
+2. **Run Prompt Intelligence & 5-Level Flow Script Pipeline (`scripts/prompt_pipeline.py`)**:
+   - Run `agency.py prompt-architect --brand-id <id> --campaign-id <cid> --brief "..."` to generate the Level 1 Campaign Parent -> Level 2 Story Parent -> Level 3 Character (`CHAR_XXX`) & Level 4 Product (`PROD_XXX`) -> Level 5 Scene Child Prompts, compile concise Google Flow prompts, evaluate all 11 QC dimensions (auto-revising any score `< 7`), and export sections `A–M` (`prompts/flow-pipeline/MASTER_SCRIPT_PACKAGE.md` & `flow-prompts/*.txt`).
+   - Use `agency.py regenerate-scene-prompt` for single-scene updates and `agency.py update-prompt-parent` + `agency.py propagate-parent` for selective parent-to-child propagation without regenerating unaffected scenes.
+3. **Execute Mandatory Generation Order (Phases 1–3) Before Rendering**:
+   - Complete Phase 1 Character Creation & Voice Approval (`lock-character-bible`, `approve-character-phase`), Phase 2 Story Development (`develop-storyline`), and Phase 3 Scene Planning (`plan-scene-graph`).
+3. **Generate Campaign Blueprint & Brand-Themed Storyboard**:
+   - Run `agency.py campaign-blueprint --brand-id <id>` to select the Edit-Kit style (`creator-explainer`, `saas`, `motion-explainer`, `vox`, `ali-abdaal`, `real-estate`, `construction`, `gadzhi`, `bold-impact`, `podcast`, `finance`) and funnel angles.
+   - Run `agency.py campaign-storyboard --brand-id <id> --campaign-id <cid> --title "<Title>"` to generate `strategy/STORYBOARD.md`, `strategy/storyboard.html`, `strategy/cues.json`, and Motion Doctrine `strategy/ledger.json`.
+3. **Production Track Selection**:
+   - **Track A — HyperFrames + MotionKit / CreatorFX (`campaign-video-kit`):** Run `agency.py campaign-video-kit --brand-id <id> --campaign-id <cid> --slug <slug>` to scaffold `generated-assets/motionkit-<slug>/` with `motionkit.js`, `creatorfx.js`, brand CSS tokens, and synthesize frame-synced SFX (`-17 dBFS`) + ducked chord music bed (`-14 LUFS` mix).
+   - **Track B — Real-Asset Precision Edit:** Use `/real-video-edit` (`precision_edit.py`) + Edit-Kit audio mixing.
+   - **Track C — Dual-Browser ChatGPT + Google Flow Multi-Asset Batch:** Verify `chrome_devtools` tools first (`list_pages`, `select_page`, `take_snapshot`, `take_screenshot`, `navigate_page`, `click`, `fill`, `upload_file`, `evaluate_script`). If any are disabled, stop browser automation and report exact disabled tools (or route to Track A/B). Otherwise execute the mandatory multi-deliverable batch (`campaign_studio.build_creative_batch_plan`):
+     1. **ChatGPT Batch (`3 to 5` images):** Co-create and download `3 to 5` distinct high-CTR Hindi/Hinglish static creatives (`4:5`, `1:1`, `9:16`).
+     2. **Google Flow Parallel Stills Batch (`5` images at once):** Generate `5` photorealistic character-locked stills in one Flow batch following `prompts/google-flow/photorealistic-video-engine.md`.
+     3. **Dual 30s Videos (`2 x 30s`, Own Hooks + Same Character):** Produce `video-01` (`30s`, Hook 1) and `video-02` (`30s`, Hook 2) inside Google Flow SceneBuilder (`Act 1 0-15s` + `Act 2 15-30s`) sharing the EXACT same locked parent `CharacterIdentityBible` (`validate_multi_video_batch_character_lock`) -> Edit-Kit `-14 LUFS` audio/captions/QA finish pass.
+4. **Continuity, Identity QC & Independent QA Review**:
+   - After every scene generation, run `agency.py validate-scene-identity` (or `character_identity.execute_scene_with_identity_qc`) comparing generated frames against canonical character references across face drift, hair, skin tone, age, body proportions, wardrobe, and voice consistency. Failing scenes trigger targeted regeneration (bounded retries, strengthened conditioning ONLY for failed attributes, or `HUMAN_REVIEW_REQUIRED` fallback).
+   - Update `strategy/continuity-ledger.json` and run `agency.py validate-campaign-identity` before final assembly.
+   - Agent 14 verifies Motion Doctrine `ledger.json` seams, character/wardrobe/voice continuity between Act 1 and Act 2, exact safe zones, and logo accuracy.
+   - Agent 15 independently runs `qa_engine.py` + `agency.py qa-video` (format, `-14 LUFS` loudness, `<= 33ms` SFX sync, contact sheet, and campaign-wide identity validation) and rejects any video with Critical defects, identity drift, missing multi-character voices (Flow track), or Seam Gate errors.
+5. **Final Approval Gate**:
    - Present QA-passed assets (`WAITING_FOR_APPROVAL`) before moving to `brands/<brand_id>/campaigns/<campaign_id>/final/`.

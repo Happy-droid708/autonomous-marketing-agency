@@ -15,7 +15,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from agency_core import resolve_skill_root, resolve_workspace, utc_now_iso
+from agency_core import find_binary, resolve_skill_root, resolve_workspace, utc_now_iso
 
 
 def detect_harness() -> dict[str, Any]:
@@ -45,23 +45,7 @@ def detect_harness() -> dict[str, Any]:
 
 
 def _find_binary(name: str) -> str | None:
-    direct = shutil.which(name)
-    if direct:
-        return direct
-    if name in {"ffmpeg", "ffprobe"}:
-        exe = f"{name}.exe" if sys.platform == "win32" else name
-        home = Path.home()
-        for cand in (
-            Path("C:/ffmpeg/bin") / exe,
-            Path("C:/Program Files/ffmpeg/bin") / exe,
-            Path("/usr/local/bin") / exe,
-            Path("/opt/homebrew/bin") / exe,
-            home / "scoop" / "shims" / exe,
-            home / "AppData" / "Local" / "Microsoft" / "WinGet" / "Links" / exe,
-        ):
-            if cand.exists() and cand.is_file():
-                return str(cand.resolve())
-    return None
+    return find_binary(name)
 
 
 def detect_capabilities() -> dict[str, Any]:
@@ -73,10 +57,10 @@ def detect_capabilities() -> dict[str, Any]:
     except ImportError:
         pass
 
-    ffmpeg_path = _find_binary("ffmpeg")
-    ffprobe_path = _find_binary("ffprobe")
-    git_path = _find_binary("git")
-    node_path = _find_binary("node")
+    ffmpeg_path = find_binary("ffmpeg")
+    ffprobe_path = find_binary("ffprobe")
+    git_path = find_binary("git")
+    node_path = find_binary("node")
 
     # Check only presence (boolean) of optional credential env vars; never read/return values.
     integrations = {
