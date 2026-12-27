@@ -78,3 +78,18 @@ Before any generative campaign production, follow [Campaign Prompt Architect](..
 7. If browser/MCP access is missing, export the complete Flow-ready package locally and report that video generation was not executed. Never claim a browser action or export succeeded without evidence.
 
 The existing `scripts/prompt_pipeline.py`, JSON schema, CLI and Flow Studio remain the implementation source of truth for persisted state. Extend them only when an executable gap is demonstrated by tests; do not create a duplicate pipeline or hosted service.
+
+## Multimodal Parent/Child Production — Mandatory Sequence
+
+Use the following handoffs after the 5-level prompt pipeline:
+- **ChatGPT:** design the parent/child hierarchy and produce script/scene children using [Campaign Prompt Architect](../../prompts/chatgpt/campaign-prompt-architect.md).
+- **Gemini (optional second reviewer):** challenge evidence, story, claims, continuity and production feasibility using [Creative Red-Team Review](../../prompts/gemini/campaign-creative-red-team.md). Record provider availability and review result; never treat two model opinions as independent proof of facts.
+- **Image generation:** create canonical references using [Identity Reference Engine](../../prompts/image-generation/identity-reference-engine.md). Inspect and approve each asset before adding it to the canonical registry.
+- **Voice/audio:** build an approved voice bible and recording/generation script using [Voice Identity & Dialogue](../../prompts/audio/voice-identity-and-dialogue.md). Do not imitate a real person's voice without authorization/consent.
+- **Google Flow:** execute one scene at a time under [Scene Executor](../../prompts/google-flow/scene-execution-contract.md), inspect each render, and update the continuity ledger.
+- **Independent media QA:** review actual clips/audio using [Scene Media Review](../../prompts/quality/scene-media-review.md). Prompt QC is not media QA.
+- **Final assembly:** use the existing Edit-Kit/FFmpeg path for captions, audio mix, transitions and exports. Preserve source assets and produce a local manifest.
+
+The pipeline's `fact_ledger` labels user-supplied, brand-record, reference-derived and inferred values. Unknown product attributes must not be fabricated: omit unverified logo, packaging, material, color, geometry and performance details. Use `validate_prompt_contract()` to check structural integrity and reconcile scene runtime. It cannot establish semantic truth or visual quality.
+
+**Fallback:** if Gemini, image generation, voice generation or Flow access is unavailable, continue only with safe local stages, export the handoff files and report the missing capability. Never fake a completed provider run.
