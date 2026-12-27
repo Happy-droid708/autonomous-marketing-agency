@@ -1,54 +1,47 @@
-# Workflow: Precision Brand Video Editing (Real Assets + Motion Graphics + Audio + Captions)
+# Workflow: Google Flow-Native Video Editing
 
-## Purpose
-Edit real stock footage, screen recordings, and real product/brand assets—without generating synthetic AI video—using motion graphics, custom icons, voiceover + BGM audio mixing, and platform-safe captions ready for **Instagram Reels**, **YouTube Shorts**, and **YouTube 16:9**.
+## Hard rule
+All creative editing and generation must happen inside Google Flow. This workflow supports user-supplied footage, product videos, screen recordings and brand assets, but the final edited deliverable must be assembled, graphically finished, sound-designed, mixed/mastered and exported from the same authenticated Flow project.
 
-## Folder Layout (`brands/<brand_id>/video-editing/`)
-- `raw-stock/` — Real B-roll, stock video clips, and genuine UI screen recordings (`.mp4`, `.mov`)
-- `real-assets/` — Real brand photos, product shots, authentic screenshots, logos (`.png`, `.jpg`, `.jpeg`)
-- `motion-graphics/` — Custom generated transparent PNG icons, badges, lower-thirds (`precision_edit.py make-icon`)
-- `references/` — User-supplied video editing style, pacing, transition, and caption references
-- `audio/voiceover/` — Raw & cleaned voiceover recordings (`.mp3`, `.wav`, `.m4a`)
-- `audio/bgm/` — Background music stems (auto-ducked under voiceover via sidechain compression)
-- `audio/sfx/` — Subtle transition swooshes, chimes, and UI clicks
-- `captions/` — Time-coded `.srt` and Reels/Shorts safe-zone `.ass` subtitles
-- `projects/` — Timeline edit plans (`*-edit-plan.json`), cue sheets, and compiled FFmpeg render scripts (`*-render.ps1`)
-- `exports/` — Final platform exports (`instagram-reels/`, `youtube-shorts/`, `youtube-16x9/`)
+Do not use FFmpeg, MoviePy, MotionKit, HyperFrames, Pillow, local audio synthesis, an external DAW, an external editor or another generative provider to create/modify final campaign media. Local tools may inventory, plan, inspect, measure, checkpoint and archive only. If Flow lacks a required feature, stop and report the missing capability instead of falling back.
 
-## Execution Steps
-1. **Ingest Real Assets & References**:
-   - Inspect files placed in `raw-stock/`, `real-assets/`, `references/`, and `audio/` via `workspace_manager.py agent-context --role video-editor`.
-2. **Generate Custom Motion-Graphic Icons**:
-   - Run `scripts/video_editor/precision_edit.py make-icon` (or `image-generator` for complex badge illustrations) to create clean alpha-channel PNG overlays in `motion-graphics/` aligned with brand colors.
-3. **Prepare Audio Chain (Voice + BGM + SFX)**:
-   - Voiceover chain: 80 Hz high-pass filter, gentle compression (`ratio=3`), and loudness normalization (`-16 LUFS` Reels / `-14 LUFS` YouTube).
-   - Background music: Bed at ~`0.28` volume with smooth fade-in and automatic `sidechaincompress` ducking whenever voiceover is active.
-4. **Generate Safe-Zone Captions (`.srt` + `.ass`)**:
-   - Use `precision_edit.write_captions(...)` with `MarginV=280` (Reels) / `260` (Shorts) / `72` (YouTube 16:9) so text never collides with bottom platform UI chrome.
-5. **Compile & Render (`ffmpeg`)**:
-   - Build timeline JSON + FFmpeg render script via `precision_edit.save_edit_plan(..., execute_ffmpeg=True)`. If `ffmpeg` is absent on PATH, save the validated edit plan & `.ps1` script for local rendering without fabricating output video files.
-6. **Independent QA**:
-   - Verify exported MP4 magic bytes (`verify_downloaded_asset`) and run `Quality Assurance Director` review before moving to campaign `final/`.
+## 1. Intake and provenance
+- Inventory user-supplied source media, logos, brand assets, fonts/licences and usage rights. Keep original files immutable.
+- Record source path, owner/supplier, licence/permission, allowed platforms, territory, term and attribution.
+- Prepare a creative brief, audience, objective, platform/aspect ratio, duration, CTA, story beats and quality bar.
+- Upload source media and approved references into the campaign's Google Flow project. Confirm upload completion visually.
 
-## Professional Finishing Requirements (Mandatory)
-Apply the Professional Video Post-Production Contract at ../../prompts/video/professional-video-post-production.md and the Professional Audio Post-Production Contract at ../../prompts/audio/professional-audio-post-production.md. This workflow is not complete when FFmpeg merely concatenates clips.
+## 2. Flow capability discovery
+Inspect the authenticated Flow desktop UI for Flow Agent, video-to-video edit, Scenebuilder, image/video generation, voice/narration, music/SFX, motion graphics/captions, audio mixing and export. Save timestamped screenshot evidence. Use Flow Agent when available; otherwise use native classic Flow editing and Scenebuilder. Capability is not inferred from subscription plan or help docs.
+Validate the capability report with `scripts/flow_only_policy.py`. Any missing required feature blocks the affected operation; no third-party editor or local-render fallback.
 
-### Picture and motion-design pass
-- Create a timecoded edit decision list and narrative pacing plan before rendering.
-- Build a coherent visual system for typography, lower-thirds, product/UI callouts, icons, masks, tracked elements and transitions. Specify exact copy, anchors, keyframes, easing, durations, safe zones and sound-sync cues.
-- Use custom, brand-aligned graphics rather than default template overlays. Track to perspective/motion when needed; keep faces, logos, products and captions unobstructed.
-- Colour-correct for exposure/white balance/continuity, then apply a restrained creative grade. Inspect temporal flicker, identity drift, texture crawl, morphs and action continuity.
+## 3. GPT-authored edit plan
+GPT authors the exact edit prompts and copy. Prepare:
+- Timecoded edit decision list with hook, story beats, proof, payoff and CTA.
+- Shot/clip in-out points, sequence, transitions, pacing and continuity.
+- Motion design system: typography, exact copy, brand palette, hierarchy, anchors, keyframes, easing, masks, tracking, safe zones and mobile readability.
+- Audio cue sheet: dialogue/VO, speaker identity, music, ambience, foley, SFX and sync points.
+- Colour/exposure and visual continuity instructions.
+- Per-shot acceptance criteria and defect taxonomy.
 
-### Audio production pass
-- Create separate tracks/stems for dialogue/voiceover, ambience, foley, SFX and music; retain source files.
-- Use approved consistent voices, accurate pronunciation, natural timing and consent-cleared voice references.
-- Build original or licensed music and scene-specific sound design; document provenance and licence. Do not use the code-generated chord pad as the default finished score.
-- Clean dialogue conservatively, automate/sidechain music under speech, sync foley/SFX to actual actions and graphic events, and preserve useful stereo space.
-- Measure the final export. Starting target for social masters: approximately -14 to -16 LUFS integrated and no higher than -1 dBTP true peak, unless the platform/client spec says otherwise. Verify by listening, not numbers alone.
+Persist every Flow-directed creative instruction in the GPT prompt manifest and pass the exact approved text through `scripts/gpt_prompt_gate.py`. No local compiler, browser agent or Flow Agent may rewrite the approved prompt. If a new instruction is needed, GPT authors and versions it.
 
-### Export and QA
-- Watch the complete export and listen to its complete mix. Check every cut, transition, graphic, caption, dialogue/lip-sync moment and SFX event.
-- Verify file integrity, video/audio codecs, dimensions, frame rate, duration, channels, sample rate, loudness and true peak.
-- Re-render and re-review after every correction. A render command or generated file alone is not a PASS.
-- If FFmpeg or any required provider is unavailable, save the complete project/edit plan and mark output PENDING_RENDER / PENDING_GENERATION; never fabricate a final export.
+## 4. Edit inside Flow
+- Use Flow's native video editing / video-to-video mode to refine uploaded source footage and generated scenes.
+- Use Flow Agent for multi-shot editing, voiceovers, soundtrack, motion graphics and timing when the feature is available to the account.
+- Use classic Scenebuilder to sequence, reorder, trim and preview clips when Agent mode is unavailable.
+- Generate/edit all titles, captions, lower-thirds, logos, diagrams, UI callouts and motion graphics inside Flow.
+- Generate/edit all voice, dialogue, music, ambience and SFX inside Flow. Maintain consistent voices and accurate pronunciation. Keep dialogue intelligible above music.
+- Perform colour refinement, visual fixes, timing changes, transitions and final assembly inside Flow.
+- Preserve source and prior versions in Flow history/stacks; create a new version for each edit and compare against its parent.
 
+## 5. Professional QA
+Watch the entire final Flow export at normal speed; inspect every cut, transition, title, caption, graphic, action-critical moment and lip-sync event. Listen to the complete mix on headphones and phone/laptop speakers. Review visual realism, identity, skin/fabric/product/background detail, temporal stability, exact copy, mobile safe zones, dialogue clarity, music balance, ambience, foley, SFX, clipping, noise and sync.
+Read-only local QA may inspect frames, probe metadata, measure loudness/true peak and generate reports/contact sheets. It must never alter, normalize, transcode, composite, remux or repair the final media. Corrections go back to GPT for prompt authoring and then into Flow.
+
+## 6. Export and release
+Export the final master and requested platform derivatives directly from Flow. Verify actual file existence, codec, dimensions, frame rate, duration, aspect ratio, audio stream, sample rate, channels, loudness/true peak and playback. A successful download or export toast alone is not a QA pass.
+Record Flow project/asset/history IDs, prompt versions, screenshots, source licences, edit decisions and QA evidence. Release only after independent QA and human approval.
+
+## 7. Continuous improvement
+Append QA wins/defects, user feedback, prompt/asset versions, regeneration outcomes and actual supplied performance metrics using `scripts/flow_learning_loop.py`. Summarize recurring patterns. GPT proposes versioned improvements from evidence; human approval is required before updating persistent brand memory. No automatic prompt rewrites or fabricated metrics.
