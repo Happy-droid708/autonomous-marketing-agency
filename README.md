@@ -280,3 +280,11 @@ Offline regression tests:
 ```powershell
 python -m unittest tests.test_runtime_hardening -v
 ```
+
+## Parent/Child Prompt Intelligence & Multimodal Production
+
+The campaign production architecture is documented in [Campaign Prompt Architect](./prompts/chatgpt/campaign-prompt-architect.md), [Gemini Creative Red-Team](./prompts/gemini/campaign-creative-red-team.md), [Image Identity Reference Engine](./prompts/image-generation/identity-reference-engine.md), [Voice Identity & Dialogue](./prompts/audio/voice-identity-and-dialogue.md), [Google Flow Scene Executor](./prompts/google-flow/scene-execution-contract.md), and [Scene Media Review](./prompts/quality/scene-media-review.md).
+
+The local `scripts/prompt_pipeline.py` creates a source-aware fact ledger, tracks assumptions/unknowns/approval gates, injects opening and ending continuity plus parent-version snapshots into compiled scene prompts, and runs structural contract checks. Product attributes not supported by approved references or brand records are explicitly treated as unknown; generated placeholder descriptions are not product facts.
+
+Use `schemas/multimodal-production-manifest.schema.json` to track reference images, voice assets, scene renders, provider runs and review states. `GENERATED_UNREVIEWED` must not be promoted to `APPROVED` without inspecting the actual asset. The workflow remains local-first and does not require hosting or new infrastructure.
