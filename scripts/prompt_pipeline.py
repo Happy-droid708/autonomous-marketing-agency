@@ -262,6 +262,74 @@ def _discover_brand_references(brand_dir: Path, camp_dir: Path, explicit_refs: l
     return {"images": imgs, "videos": vids, "characters": chars, "products": prods}
 
 
+def build_brief_fact_ledger(raw: dict[str, Any], brand: dict[str, Any], memory: dict[str, Any], theme: dict[str, Any], dna: dict[str, Any], inferred_defaults: list[str]) -> dict[str, Any]:
+    """Track where campaign facts came from so creative inference is never mistaken for verified product truth."""
+    identity = brand.get("identity") or {}
+    products = brand.get("products") or []
+    first_product = products[0] if products and isinstance(products[0], dict) else {}
+    sources = {
+        "brand_name": ("user_supplied", "brief.brand_name") if raw.get("brand_name") else ("brand_record", "brand.json"),
+        "product_service": ("user_supplied", "brief.product_service") if raw.get("product_service") else (("brand_record", "brand.json:products[0]") if first_product.get("name") else ("inferred", "brand industry/sub_niche fallback")),
+        "product_details": ("user_supplied", "brief.product_details") if raw.get("product_details") else (("brand_record", "brand.json:products[0].description") if first_product.get("description") else (("brand_record", "brand.json:identity.value_proposition") if identity.get("value_proposition") else ("inferred", "product name fallback"))),
+        "campaign_objective": ("user_supplied", "brief.campaign_objective") if raw.get("campaign_objective") or raw.get("objective") else ("inferred", "objective default"),
+        "target_audience": ("user_supplied", "brief.target_audience") if raw.get("target_audience") else (("brand_memory", "brand-memory.json") if memory.get("audience_segments") else ("inferred", "generic audience fallback")),
+        "content_style": ("user_supplied", "brief.content_style") if raw.get("content_style") else (("reference_analysis", "video-style-dna.json") if dna.get("primary_recommended_style") else (("brand_theme", "brand-theme.json") if theme.get("style") else ("inferred", "default creative style"))),
+        "platform": ("user_supplied", "brief.platform") if raw.get("platform") else ("inferred", "default platform"),
+        "duration_sec": ("user_supplied", "brief.duration_sec") if raw.get("duration_sec") else ("inferred", "30-second default"),
+        "cta": ("user_supplied", "brief.cta") if raw.get("cta") else ("inferred", "brand-name CTA default"),
+    }
+    ledger = []
+    for field, (source_type, source_ref) in sources.items():
+        ledger.append({
+            "field": field,
+            "value": raw.get(field) if raw.get(field) is not None else None,
+            "source_type": source_type,
+            "source_ref": source_ref,
+            "confidence": "high" if source_type in {"user_supplied", "brand_record"} else ("medium" if source_type in {"brand_memory", "brand_theme", "reference_analysis"} else "low"),
+            "is_product_claim": field in {"product_service", "product_details"},
+        })
+    return {
+        "fact_ledger": ledger,
+        "assumptions": [{"field": key, "reason": "Value supplied by a conservative workflow default; confirm before making a factual claim."} for key in inferred_defaults],
+        "unknowns": [row["field"] for row in ledger if row["source_type"] == "inferred"],
+        "approval_gates": ["Confirm product facts and regulated/quantified claims before publishing.", "Approve final creative direction and generated assets before external use."],
+    }
+
+
+def validate_prompt_contract(pipeline: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic structural checks; this does not claim semantic or visual verification."""
+    issues: list[dict[str, str]] = []
+    scenes = pipeline.get("scenes") or []
+    brief = pipeline.get("brief") or {}
+    expected_duration = float(brief.get("duration_sec") or 0)
+    actual_duration = round(sum(float(scene.get("duration_sec") or 0) for scene in scenes), 2)
+    if expected_duration and abs(expected_duration - actual_duration) > 0.15:
+        issues.append({"check": "runtime_reconciliation", "severity": "critical", "detail": f"Scene total {actual_duration}s does not match brief {expected_duration}s."})
+    lock_sets = pipeline.get("locks") or {}
+    for scene in scenes:
+        sid = str(scene.get("scene_id") or "unknown")
+        refs = scene.get("lock_refs") or {}
+        for lid in refs.get("character_locks") or []:
+            if lid not in (lock_sets.get("characters") or {}):
+                issues.append({"check": "character_lock_reference", "severity": "critical", "detail": f"{sid} references missing lock {lid}."})
+        for lid in refs.get("product_locks") or []:
+            if lid not in (lock_sets.get("products") or {}):
+                issues.append({"check": "product_lock_reference", "severity": "critical", "detail": f"{sid} references missing lock {lid}."})
+        compiled = scene.get("compiled_flow_prompt") or {}
+        if not str(compiled.get("prompt_text") or "").strip():
+            issues.append({"check": "compiled_prompt_present", "severity": "critical", "detail": f"{sid} has no compiled Flow prompt."})
+        if not scene.get("inherited_from", {}).get("campaign_parent_version") or not scene.get("inherited_from", {}).get("story_parent_version"):
+            issues.append({"check": "parent_version_snapshot", "severity": "critical", "detail": f"{sid} is missing parent version snapshots."})
+    return {
+        "passed": not any(item["severity"] == "critical" for item in issues),
+        "scope": "structural_only_not_semantic_or_visual",
+        "scene_count": len(scenes),
+        "expected_duration_sec": expected_duration,
+        "actual_duration_sec": actual_duration,
+        "issues": issues,
+    }
+
+
 def interpret_campaign_brief(
     brand_id: str,
     brief_input: str | dict[str, Any],
@@ -350,7 +418,9 @@ def interpret_campaign_brief(
     prohibited = [str(p) for p in (mem.get("prohibited_claims") or [])]
     palette_prose = _palette_words(brand, theme)
 
+    provenance = build_brief_fact_ledger(raw, brand, mem, theme, dna, inferred_defaults)
     normalized_brief = {
+        **provenance,
         "brand_id": norm_brand,
         "brand_name": brand_name,
         "campaign_id": camp_slug,
@@ -940,6 +1010,9 @@ def compile_flow_prompt(
     prod_place_prose = _sanitize_visual_prose(str(scene.get("product_placement") or ""))
     sound_prose = _sanitize_visual_prose(str(scene.get("sound") or env_obj.get("acoustic_tone") or "Clean matched room tone"))
     continuity_prose = _sanitize_visual_prose(str(scene.get("previous_scene_continuity") or ""))
+    next_continuity_prose = _sanitize_visual_prose(str(scene.get("next_scene_continuity") or ""))
+    scene_objective_prose = _sanitize_visual_prose(str(scene.get("scene_objective") or ""))
+    scene_identity = f"Scene {scene.get('order', '')} of campaign; parent versions Campaign v{(scene.get('inherited_from') or {}).get('campaign_parent_version', campaign_parent.get('version', 1))}, Story v{(scene.get('inherited_from') or {}).get('story_parent_version', 1)}."
 
     neg_items: list[str] = []
     for n in (scene.get("negative_constraints") or [])[:4]:
@@ -956,7 +1029,8 @@ def compile_flow_prompt(
         f"[VISUAL & ACTION | Duration: {dur_sec:.1f}s]",
         f"Style & Setting: {_clip_prose(style_prose, 120)} Setting: {_clip_prose(env_prose, 130)} Lighting: {_clip_prose(lighting_txt, 110)}.",
         f"Characters: {char_desc}.",
-        f"Action & Continuity: {_clip_prose(actions_prose, 175)} {_clip_prose(continuity_prose, 135)}",
+        f"{scene_identity} Purpose: {_clip_prose(scene_objective_prose, 90)}",
+        f"Action & Continuity: {_clip_prose(actions_prose, 150)} Start: {_clip_prose(continuity_prose, 90)} End: {_clip_prose(next_continuity_prose, 90)}",
         f"Camera: {_clip_prose(framing_prose, 100)}; {_clip_prose(cam_move, 95)}.",
     ]
     if prod_desc:
@@ -982,6 +1056,14 @@ def compile_flow_prompt(
         },
         "attached_reference_images": attached_refs,
         "reference_preservation_note": MODEL_PRESERVATION_DISCLAIMER,
+        "parent_versions": {
+            "campaign_parent": (scene.get("inherited_from") or {}).get("campaign_parent_version", campaign_parent.get("version", 1)),
+            "story_parent": (scene.get("inherited_from") or {}).get("story_parent_version", 1),
+            "characters": (scene.get("inherited_from") or {}).get("character_versions", {}),
+            "products": (scene.get("inherited_from") or {}).get("product_versions", {}),
+        },
+        "opening_continuity": continuity_prose,
+        "ending_continuity": next_continuity_prose,
         "contradictions_resolved": contradictions_resolved,
         "compiled_at": utc_now_iso(),
     }
@@ -1614,6 +1696,7 @@ def run_autonomous_script_pipeline(
     dep_map = build_dependency_map(campaign_parent, story_parent, characters, products, scenes)
 
     pipeline: dict[str, Any] = {
+        "contract_validation": {},
         "brand_id": norm_brand,
         "campaign_id": camp_id,
         "isolation_scope": f"brand:{norm_brand}",
@@ -1636,6 +1719,7 @@ def run_autonomous_script_pipeline(
     }
 
     evaluate_prompt_pipeline_qc(pipeline, auto_revise=True)
+    pipeline["contract_validation"] = validate_prompt_contract(pipeline)
     pipeline["dependency_map"] = build_dependency_map(
         pipeline["campaign_parent"],
         pipeline["story_parent"],
