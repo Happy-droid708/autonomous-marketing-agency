@@ -30,6 +30,8 @@ class GPTPromptGateTests(unittest.TestCase):
         with self.assertRaisesRegex(PromptGateError,"GPT_PROMPT_REAUTHOR_REQUIRED"): assert_gpt_prompt_ready(make_record(),provider_limit_chars=10)
     def test_rejects_wrong_destination(self):
         with self.assertRaisesRegex(PromptGateError,"DESTINATION_MISMATCH"): assert_gpt_prompt_ready(make_record(),destination="image-model")
+    def test_rejects_non_flow_provider_destination(self):
+        with self.assertRaisesRegex(PromptGateError,"FLOW_ONLY_VIOLATION"): validate_prompt_record(make_record(destination="image-model"))
     def test_manifest_append_and_duplicate_protection(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"prompts.json"; append_prompt_record(path,make_record())
