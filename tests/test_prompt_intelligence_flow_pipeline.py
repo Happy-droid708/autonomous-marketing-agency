@@ -225,7 +225,38 @@ class PromptIntelligenceFlowPipelineTests(unittest.TestCase):
         self.assertEqual(rolled["campaign_parent"]["cta"], "Try Free")
         self.assertEqual(rolled["campaign_parent"]["version"], 3)
 
-    def test_05_cli_and_dashboard_prompt_studio_integration(self) -> None:
+    def test_05_prompt_provenance_and_structural_contract_validation(self) -> None:
+        res = pp.run_autonomous_script_pipeline(
+            "kismatio",
+            {"product_service": "Prashna Horary Card", "duration_sec": 30, "cta": "Ask Now"},
+            campaign_id="kismatio-provenance-contract",
+            workspace_root=self.ws,
+        )
+        brief = res["brief"]
+        self.assertTrue(brief.get("fact_ledger"))
+        sources = {item["field"]: item["source_type"] for item in brief["fact_ledger"]}
+        self.assertEqual(sources["product_service"], "user_supplied")
+        self.assertIn("assumptions", brief)
+        self.assertIn("unknowns", brief)
+        self.assertIn("approval_gates", brief)
+        self.assertTrue(res["contract_validation"]["passed"])
+        self.assertEqual(res["contract_validation"]["scene_count"], len(res["scenes"]))
+        for scene in res["scenes"]:
+            compiled = scene["compiled_flow_prompt"]
+            self.assertIn("parent_versions", compiled)
+            self.assertIn("opening_continuity", compiled)
+            self.assertIn("ending_continuity", compiled)
+            self.assertIn("Purpose:", compiled["prompt_text"])
+
+        broken = json.loads(json.dumps(res))
+        broken["scenes"][0]["duration_sec"] += 4
+        broken["scenes"][0]["lock_refs"]["character_locks"] = ["CHAR_MISSING"]
+        audit = pp.validate_prompt_contract(broken)
+        self.assertFalse(audit["passed"])
+        self.assertTrue(any(i["check"] == "runtime_reconciliation" for i in audit["issues"]))
+        self.assertTrue(any(i["check"] == "character_lock_reference" for i in audit["issues"]))
+
+    def test_06_cli_and_dashboard_prompt_studio_integration(self) -> None:
         # CLI end-to-end
         rc = agency.main([
             "--workspace", str(self.ws),
