@@ -19,9 +19,9 @@ def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as f:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             json.dump(payload, f, ensure_ascii=False, indent=2, sort_keys=True)
-            f.write("\\n"); f.flush(); os.fsync(f.fileno())
+            f.write("\n"); f.flush(); os.fsync(f.fileno())
         os.replace(tmp, path)
     except Exception:
         try: os.unlink(tmp)
