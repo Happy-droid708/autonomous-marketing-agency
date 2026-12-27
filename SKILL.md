@@ -189,3 +189,6 @@ The deterministic pipeline now records a brief fact ledger (source type, confide
 
 
 **Schema validation:** generated pipeline packages should pass both `schemas/prompt-pipeline.schema.json` and `schemas/campaign-prompt-contract.schema.json`. The multimodal asset lifecycle is tracked separately by `schemas/multimodal-production-manifest.schema.json`.
+
+
+**Structural contract CLI:** after editing a prompt package, run `python scripts/agency.py validate-prompt-contract --brand-id <id> --campaign-id <id>`. The `qc-prompts` command now combines the existing 11-dimension prompt QC with this structural contract audit and returns a failing exit code if either gate fails.
