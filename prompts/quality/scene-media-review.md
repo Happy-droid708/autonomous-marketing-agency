@@ -28,3 +28,8 @@ Return JSON:
 - reviewer_id, reviewed_at, media_evidence_paths[]
 
 Critical identity/product/claim defects block approval. A prompt score is never a substitute for media QA. Regenerate only the failed scene; preserve unrelated assets and parent versions.
+
+
+## Production Excellence Review Addendum
+
+Review actual media against prompts/chatgpt/creative-production-excellence-standard.md. Include full-resolution skin/face, fabric/weave/stitching, product-surface, foreground/midground/background and shadow/reflection crops. For video, inspect opening, intermediate, action-peak, transition and ending frames for texture crawl, flicker, identity/wardrobe drift, background geometry, camera path, physical motion, graphic tracking, easing, typography readability, safe zones, occlusion and sound synchronization. Every issue must include asset/scene/shot ID, timecode or crop, severity, expected vs observed and targeted fix. QA models may report defects only; GPT authors any revised prompt.
