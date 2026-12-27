@@ -7,6 +7,10 @@ A cross-harness, multi-brand, reference-aware marketing operating system built a
 4. **Human approval before important actions**
 5. **Measure, learn, and improve**
 
+## GPT-Only Prompt Authority
+
+GPT is the only author of creative and generative prompts across this skill. It authors every final image, video, Flow, voice, audio, music, SFX, storyboard and regeneration prompt. Browser tools gather evidence only; Gemini/other models may critique but never draft or rewrite prompts. Media providers execute the exact GPT-authored text. Local scripts persist, validate and route it; templates are illustrative scaffolds only and must never be submitted as final prompts. If a GPT-authored prompt is missing, stop with `GPT_PROMPT_REQUIRED`.
+
 ---
 
 ## 1. Installation & Cross-Harness Discovery
