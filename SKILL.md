@@ -80,7 +80,7 @@ Detect the user's intent and activate **only the required workflow and specialis
 | "Find keyword gaps" / "Prepare an SEO roadmap" | [workflows/seo-research/WORKFLOW.md](./workflows/seo-research/WORKFLOW.md) | `research_ops.save_keywords` + `report_generator.py seo-roadmap` |
 | "Create Quora answers" / Reddit research | [workflows/quora-marketing/WORKFLOW.md](./workflows/quora-marketing/WORKFLOW.md) | `research_ops.py` (`quora-marketing/`, approval-gated) |
 | "Generate creative concepts / image prompts / video / improve ad / regenerate scene" | [workflows/creative-production/WORKFLOW.md](./workflows/creative-production/WORKFLOW.md) | [prompts/](./prompts) + [browser_guard.py](./scripts/browser_engine/browser_guard.py) + QA |
-| "Edit stock video / motion graphics / audio / captions for Reels or YouTube" | [workflows/video-editing/WORKFLOW.md](./workflows/video-editing/WORKFLOW.md) | [precision_edit.py](./scripts/video_editor/precision_edit.py) + `ffmpeg` |
+| "Edit stock video / motion graphics / audio / captions for Reels or YouTube" | [workflows/video-editing/WORKFLOW.md](./workflows/video-editing/WORKFLOW.md) | Google Flow native editor / Scenebuilder; local QA only |
 | "Launch a campaign" (full pipeline) | [workflows/orchestrate_campaign.py](./workflows/orchestrate_campaign.py) | `run_workflow` + [engine.py](./scripts/task_engine/engine.py) |
 | "Resume campaign" | [engine.py](./scripts/task_engine/engine.py) | `python scripts/task_engine/engine.py resume-campaign --campaign-id <id>` |
 
@@ -213,7 +213,7 @@ For campaign creation, follow the complete local production chain:
 4. Voice bible and dialogue/audio handoff: [Voice Identity & Dialogue](./prompts/audio/voice-identity-and-dialogue.md). Use only available harness tools; do not assume voice cloning or provider APIs.
 5. One-scene-at-a-time Flow execution: [Google Flow Scene Executor](./prompts/google-flow/scene-execution-contract.md).
 6. Independent inspection of actual rendered media: [Scene Media Review](./prompts/quality/scene-media-review.md).
-7. Final local assembly with existing Edit-Kit/FFmpeg tools, followed by human approval.
+7. Final assembly, motion graphics, audio mix/master and export inside Google Flow, followed by independent QA and human approval.
 
 The deterministic pipeline now records a brief fact ledger (source type, confidence, assumptions, unknowns and approval gates) and runs structural checks for runtime reconciliation, lock references, compiled prompts and inherited parent versions. This audit is structural only: it does not verify factual truth or inspect generated media. See `contract_validation.scope` and `schemas/multimodal-production-manifest.schema.json`.
 
