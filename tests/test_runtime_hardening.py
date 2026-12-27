@@ -1,0 +1,28 @@
+import json, tempfile, unittest
+from pathlib import Path
+from scripts.runtime.checkpoint_store import save_checkpoint, load_checkpoint, resume_plan
+from scripts.runtime.evidence_registry import add_evidence, audit_evidence
+from scripts.runtime.harness_bridge import detect
+
+class RuntimeHardeningTests(unittest.TestCase):
+ def setUp(self): self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name)
+ def tearDown(self): self.tmp.cleanup()
+ def test_checkpoint_round_trip_and_revision(self):
+  a=save_checkpoint(self.root,"camp-1",stage="research",completed_tasks=["a"],pending_tasks=["b"])
+  b=save_checkpoint(self.root,"camp-1",stage="strategy",completed_tasks=["a","b"],pending_tasks=[])
+  self.assertEqual(b["revision"],2); self.assertEqual(load_checkpoint(self.root,"camp-1")["stage"],"strategy")
+  self.assertFalse(resume_plan(self.root,"camp-1")["pending_tasks"])
+ def test_checkpoint_rejects_overlap(self):
+  with self.assertRaises(ValueError): save_checkpoint(self.root,"camp-1",stage="x",completed_tasks=["a"],pending_tasks=["a"])
+ def test_checkpoint_approval_state(self):
+  save_checkpoint(self.root,"camp-1",stage="publish",completed_tasks=[],pending_tasks=["publish"],status="waiting_for_approval")
+  self.assertTrue(resume_plan(self.root,"camp-1")["requires_approval"])
+ def test_evidence_audit_flags_unverified(self):
+  add_evidence(self.root,"gemtre","launch-1",claim="Organic traffic increased",evidence_type="THIRD_PARTY_ESTIMATE",source_url="https://example.com/report")
+  p=self.root/"brands/gemtre/campaigns/launch-1/research/evidence.jsonl"
+  self.assertEqual(audit_evidence(p)["unverified_claims"],1)
+ def test_evidence_rejects_non_http(self):
+  with self.assertRaises(ValueError): add_evidence(self.root,"gemtre","launch-1",claim="x",evidence_type="VERIFIED_FACT",source_url="file:///etc/passwd")
+ def test_harness_discovery_is_conservative(self):
+  d=detect(); self.assertIn("capability_status",d); self.assertEqual(d["capability_status"]["mcp"],"must_be_probed_by_harness")
+if __name__=="__main__": unittest.main()
