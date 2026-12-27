@@ -158,3 +158,16 @@ Store research provenance using `scripts/runtime/evidence_registry.py` (Python A
 Read [Runtime Execution Contract](./agents/runtime-execution-contract.md) and [Local Runtime Hardening](./references/local-runtime-hardening.md) before implementing or changing workflow orchestration. Run offline tests with `python -m unittest tests.test_runtime_hardening -v`.
 
 **Security boundary:** hostname URL checks alone do not eliminate SSRF. Any network fetcher must validate DNS-resolved addresses, revalidate every redirect, and enforce response-size/time limits. Never put credentials in prompts, checkpoints, logs, or evidence excerpts.
+
+
+## Campaign Prompt Architect — Parent/Child Prompt Execution Contract
+
+For every request that creates or revises a campaign script, storyboard, image prompt, video prompt, or Flow scene, apply [Campaign Prompt Architect](./prompts/chatgpt/campaign-prompt-architect.md) before generating the deliverable. This is a two-pass process: (1) design and validate the prompt hierarchy, then (2) execute it to produce the script and scene prompts. The existing `scripts/prompt_pipeline.py` remains the canonical persistence/compiler engine; the prompt contract governs reasoning, source precedence, evidence labels, and output quality rather than replacing the implementation.
+
+Use [Google Flow Scene Executor](./prompts/google-flow/scene-execution-contract.md) as the downstream execution contract. The Flow operator must execute one approved scene child prompt at a time, inspect the actual rendered clip, record observed continuity, and regenerate only failed scenes. Never treat a prompt-QC score as proof of generated-media quality.
+
+**Prompt source precedence:** current user instruction → approved campaign facts/assets → approved brand/product/character references → Campaign Parent → Story Parent → entity bibles → Scene Child → model inference. Child prompts may specialize but cannot silently override parent constraints. Mark facts as verified, user-supplied, inferred, or unknown; do not promote inferred claims into product facts.
+
+**Prompt dependency rule:** Campaign Parent → Story Parent → Character/Product/Style/Environment bibles → Scene Child → provider-specific Flow prompt. Every scene must carry relevant inherited lock descriptions and reference assets; IDs alone or “same as previous scene” are insufficient. Keep parent versions and dependency edges so edits propagate only to affected scenes.
+
+**No hosted dependency:** these prompt contracts are local skill instructions and local workspace artifacts. Do not introduce a hosted service, database, API server, or paid model dependency just to use this hierarchy. Use whichever reasoning/browser/MCP capabilities the active harness already exposes, probe them before execution, and gracefully export prompts when Flow browser access is unavailable.
