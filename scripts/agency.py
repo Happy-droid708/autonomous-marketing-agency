@@ -677,7 +677,7 @@ def main(argv: list[str] | None = None) -> int:
                     "next_scene_starting_conditions": sdef.get("starting_conditions") or sdef.get("ending_state") or "",
                     "ending_frame_path": str(args.frames[-1]),
                     "approved_identity_references": scene_rec["inherited"]["identity_reference_assets"],
-                    "generation_metadata": {"provider": "external_cli", "attempts": 1, "last_qc_confidence": res["overall_confidence"], "failed_attributes": res["failed_attributes"], "updated_at": _now()},
+                    "generation_metadata": {"provider": "google_flow", "attempts": 1, "last_qc_confidence": res["overall_confidence"], "failed_attributes": res["failed_attributes"], "updated_at": _now()},
                 },
                 workspace_root=args.workspace,
             )
