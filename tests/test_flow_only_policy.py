@@ -22,6 +22,7 @@ from flow_learning_loop import record_learning_event, summarize_brand_learning, 
 class FlowOnlyPolicyTests(unittest.TestCase):
     def test_creative_operations_must_route_to_flow(self):
         self.assertEqual(assert_flow_only_operation("generate_video", destination="google_flow")["destination"], "google_flow")
+        self.assertEqual(assert_flow_only_operation("render_final", destination="google-flow-video-export")["destination"], "google_flow")
         for destination in ("ffmpeg", "local", "runway", "after_effects", None):
             with self.assertRaises(FlowOnlyViolation):
                 assert_flow_only_operation("render_final", destination=destination)
