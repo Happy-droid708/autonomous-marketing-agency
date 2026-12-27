@@ -453,6 +453,22 @@ def main(argv: list[str] | None = None) -> int:
     p_ae = sub.add_parser("audit-evidence", help="Audit research evidence JSONL for corroboration & contradictions")
     p_ae.add_argument("--file", required=True)
 
+    p_rgp = sub.add_parser("register-gpt-prompt", help="Register verbatim GPT-authored prompt with SHA-256 hash in production manifest")
+    p_rgp.add_argument("--brand-id", required=True)
+    p_rgp.add_argument("--campaign-id", required=True)
+    p_rgp.add_argument("--prompt-id", required=True)
+    p_rgp.add_argument("--destination", required=True)
+    p_rgp.add_argument("--text", default=None)
+    p_rgp.add_argument("--file", default=None)
+    p_rgp.add_argument("--version", type=int, default=None)
+    p_rgp.add_argument("--status", default="APPROVED")
+
+    p_vgp = sub.add_parser("verify-gpt-prompt", help="Verify active GPT-authored prompt & SHA-256 integrity (returns GPT_PROMPT_REQUIRED if missing)")
+    p_vgp.add_argument("--brand-id", required=True)
+    p_vgp.add_argument("--campaign-id", required=True)
+    p_vgp.add_argument("--prompt-id", required=True)
+    p_vgp.add_argument("--destination", default=None)
+
     args = parser.parse_args(argv)
     wm = _load("workspace_manager", "asset-manager/workspace_manager.py")
     re_eng = _load("reference_engine", "research-utils/reference_engine.py")
@@ -766,6 +782,17 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "audit-evidence":
         from runtime.evidence_registry import audit_evidence
         print(json.dumps(audit_evidence(args.file), indent=2))
+    elif args.cmd == "register-gpt-prompt":
+        from runtime.prompt_registry import register_gpt_prompt
+        root = resolve_runtime_paths(explicit_workspace=args.workspace)["workspace_root"]
+        text = Path(args.file).read_text(encoding="utf-8") if args.file else (args.text or "")
+        print(json.dumps(register_gpt_prompt(root, args.brand_id, args.campaign_id, prompt_id=args.prompt_id, destination=args.destination, prompt_text=text, version=args.version, status=args.status), indent=2))
+    elif args.cmd == "verify-gpt-prompt":
+        from runtime.prompt_registry import verify_gpt_prompt
+        root = resolve_runtime_paths(explicit_workspace=args.workspace)["workspace_root"]
+        res = verify_gpt_prompt(root, args.brand_id, args.campaign_id, prompt_id=args.prompt_id, destination=args.destination)
+        print(json.dumps(res, indent=2))
+        return 0 if res["valid"] else 1
     return 0
 
 

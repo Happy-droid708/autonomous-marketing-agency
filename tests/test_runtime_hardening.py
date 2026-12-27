@@ -3,6 +3,7 @@ from pathlib import Path
 from scripts.runtime.checkpoint_store import save_checkpoint, load_checkpoint, resume_plan
 from scripts.runtime.evidence_registry import add_evidence, audit_evidence
 from scripts.runtime.harness_bridge import detect
+from scripts.runtime.prompt_registry import register_gpt_prompt, verify_gpt_prompt, manifest_path
 from scripts.security.sanitizer import validate_resolved_host
 
 class RuntimeHardeningTests(unittest.TestCase):
@@ -36,4 +37,17 @@ class RuntimeHardeningTests(unittest.TestCase):
   self.assertFalse(validate_resolved_host("example.test",resolver=fake)[0])
  def test_harness_discovery_is_conservative(self):
   d=detect(); self.assertIn("capability_status",d); self.assertEqual(d["capability_status"]["mcp"],"must_be_probed_by_harness")
+ def test_gpt_prompt_registry_requires_gpt_and_detects_tampering(self):
+  missing=verify_gpt_prompt(self.root,"rawalphax","camp-1",prompt_id="scene-01",destination="google-flow")
+  self.assertFalse(missing["valid"]); self.assertEqual(missing["error"],"GPT_PROMPT_REQUIRED")
+  reg=register_gpt_prompt(self.root,"rawalphax","camp-1",prompt_id="scene-01",destination="google-flow",prompt_text="Exact GPT prompt text.")
+  self.assertEqual(reg["authoring_source"],"GPT"); self.assertEqual(reg["version"],1)
+  ok=verify_gpt_prompt(self.root,"rawalphax","camp-1",prompt_id="scene-01",destination="google-flow")
+  self.assertTrue(ok["valid"]); self.assertEqual(ok["prompt_text"],"Exact GPT prompt text.")
+  mp=manifest_path(self.root,"rawalphax","camp-1")
+  data=json.loads(mp.read_text(encoding="utf-8"))
+  data["prompts"][0]["prompt_text"]="Silently rewritten text"
+  mp.write_text(json.dumps(data),encoding="utf-8")
+  tampered=verify_gpt_prompt(self.root,"rawalphax","camp-1",prompt_id="scene-01",destination="google-flow")
+  self.assertFalse(tampered["valid"]); self.assertEqual(tampered["error"],"PROMPT_HASH_MISMATCH")
 if __name__=="__main__": unittest.main()
