@@ -134,3 +134,24 @@ def verify_flow_result(result: dict[str, Any]) -> dict[str, Any]:
         "evidence_ref": result["evidence_ref"],
         "observed_at": result["observed_at"],
     }
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    import json
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--capabilities-file", required=True, help="JSON captured from the authenticated Flow desktop UI")
+    parser.add_argument("--required", default=",".join(DEFAULT_VIDEO_CAMPAIGN_CAPABILITIES),
+                        help="Comma-separated Flow capabilities required for this deliverable")
+    args = parser.parse_args(argv)
+    report = json.loads(Path(args.capabilities_file).read_text(encoding="utf-8"))
+    required = [item.strip() for item in args.required.split(",") if item.strip()]
+    result = validate_flow_capabilities(report, required)
+    print(json.dumps(result, indent=2))
+    return 0 if result["status"] == "READY" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
