@@ -53,7 +53,7 @@ Use only voice tools available through the active harness. Do not assume a speci
 Inspect pronunciation, clipping, noise, pacing, emotional fit, speaker consistency, dialogue intelligibility, music masking and scene synchronization. Do not claim lip-sync passed unless actual audiovisual output was inspected.
 
 ## Professional Recording & Post-Production Extension
-A voice bible and dialogue script are only the recording brief. The finished campaign must also include clean, editable speaker stems and a full audio post pass under Professional Audio Production & Post-Production Contract (professional-audio-post-production.md).
+A voice bible and dialogue script are only the recording brief. All voice/dialogue generation, audio editing, music, ambience, SFX, mix/master and final soundtrack export must occur inside Google Flow. Use Flow Agent or native Flow audio controls only when verified in the current UI. If the required audio feature is absent, block the audio deliverable; never use external TTS, a DAW or local synthesis. Apply Professional Audio Production & Post-Production Contract (professional-audio-post-production.md).
 
 - Prefer one isolated stem per speaker/scene. Keep dialogue separate from music, ambience and effects.
 - Preserve natural breaths, conversational overlaps, pauses and emotional nuance. Do not time-compress speech unnaturally to fit a shot.
