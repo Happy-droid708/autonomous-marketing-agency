@@ -32,3 +32,10 @@ Single central orchestrator for the Autonomous AI Marketing Agency. Converts nat
 | "Research the gemstone market..." | `gemstone-research` | 1, 2, 3, 4, 5, 6, 7, 8 |
 | "Analyse Meta advertisements" | `meta-ads-research` | 5, 9 |
 | "Generate creative concepts / image prompts / video" | `creative-production` | 10, 11, 12, 13, 14, 15 |
+
+
+## Harness-Neutral Runtime Requirements
+
+Before a workflow starts, invoke `scripts/runtime/harness_bridge.py --json` and then actively probe the exact MCP/browser/API capabilities required. Environment markers and installed binaries are not proof of authenticated access. The Antigravity workflow in `workflows/orchestrate_campaign.py` is a runtime-specific implementation; other harnesses must call their own native sub-agent/tool APIs while preserving this contract.
+
+For every campaign, load `scripts/runtime/checkpoint_store.py` state before continuing. Persist atomic checkpoints after task transitions and approval gates. Resume only pending tasks after checking dependencies and idempotency; never replay publish, spend, messaging, or live-site mutations without fresh approval. Store research findings through the evidence registry and distinguish verified observations from estimates and hypotheses. See `agents/runtime-execution-contract.md`.
