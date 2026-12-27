@@ -34,7 +34,6 @@ te = _load("task_engine", "task_engine/engine.py")
 import agency
 import campaign_studio
 import qa_engine
-from edit_kit.audio_engine import generate_sfx_and_music
 from edit_kit.project_builder import validate_motion_ledger
 from edit_kit.theme_engine import contrast_ratio, extract_brand_theme
 from edit_kit.video_ref_analyzer import analyze_all_brand_video_references
@@ -140,20 +139,13 @@ class EditKitCampaignAndRefsTests(unittest.TestCase):
         )
         self.assertTrue(Path(kit["storyboard"]["storyboard_md"]).exists())
         self.assertTrue(Path(kit["storyboard"]["storyboard_html"]).exists())
-        self.assertTrue(Path(kit["motionkit_project"]["index_html"]).exists())
-        self.assertTrue(Path(kit["motionkit_project"]["project_dir"], "motionkit.js").exists())
-        self.assertTrue(Path(kit["motionkit_project"]["project_dir"], "creatorfx.js").exists())
-        self.assertTrue(Path(kit["audio_generation"]["sfx_path"]).exists())
-        self.assertTrue(Path(kit["audio_generation"]["music_path"]).exists())
-
-        # Verify SFX transients are placed within 1 frame (33.3 ms) of target cues
-        sync_rep = json.loads(Path(kit["audio_generation"]["cues_report_path"]).read_text(encoding="utf-8"))
-        for item in sync_rep["cues"]:
-            self.assertLessEqual(abs(item["offset_ms"]), 33.3)
-
-        with wave.open(kit["audio_generation"]["sfx_path"], "rb") as wf:
-            self.assertEqual(wf.getframerate(), 48000)
-            self.assertGreater(wf.getnframes(), 48000)
+        self.assertEqual(kit["status"], "PENDING_FLOW_UI_CAPABILITY_DISCOVERY")
+        self.assertFalse(kit["local_media_generation_performed"])
+        self.assertFalse(kit["local_media_editing_performed"])
+        self.assertEqual(kit["flow_execution_plan"]["creative_provider"], "google_flow")
+        self.assertTrue(all(task["provider"] == "google_flow" for task in kit["flow_execution_plan"]["tasks"]))
+        self.assertTrue(all(task["status"] == "BLOCKED_UNTIL_CAPABILITY_DISCOVERY" for task in kit["flow_execution_plan"]["tasks"]))
+        self.assertTrue(Path(kit["flow_execution_plan_path"]).exists())
 
         # Verify Motion Doctrine Seam Gate validation catches mirrored vectors and QA blocks it
         bad_ledger = {
