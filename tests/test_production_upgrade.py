@@ -283,6 +283,9 @@ class ProductionUpgradeTests(unittest.TestCase):
         )
         self.assertTrue(good_qa["publication_ready"])
         self.assertEqual(good_qa["verdict"], "PASS")
+        self.assertGreaterEqual(good_qa["learning_capture"]["recorded"], 1)
+        learning_path = self.ws / "brands" / "qabrand" / "campaigns" / cid / "learning" / "flow-learning-events.jsonl"
+        self.assertTrue(learning_path.exists())
         self.assertEqual(evaluate_brand_workspace("qabrand", workspace_root=self.ws)["passed"], True)
 
     def test_07_performance_learning_loop_csv_import_and_quora_heal_fix(self) -> None:
