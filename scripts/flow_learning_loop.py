@@ -154,7 +154,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--brand-id", required=True)
     parser.add_argument("--campaign-id", required=True)
     args = parser.parse_args(argv)
-    campaign = summarize_learning(args.brand_id, args.campaign_id, workspace_root=args.workspace)\n    brand = summarize_brand_learning(args.brand_id, workspace_root=args.workspace)\n    print(json.dumps({"campaign": campaign, "brand": brand}, indent=2))
+    campaign = summarize_learning(args.brand_id, args.campaign_id, workspace_root=args.workspace)
+    brand = summarize_brand_learning(args.brand_id, workspace_root=args.workspace)
+    print(json.dumps({"campaign": campaign, "brand": brand}, indent=2))
     return 0
 
 
