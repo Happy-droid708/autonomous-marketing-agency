@@ -265,3 +265,18 @@ Shows real filesystem-backed progress via **Server-Sent Events (`/api/events`)**
 - **`ffmpeg` not found during `/real-video-edit`:** `precision_edit.py` still builds and saves `*-edit-plan.json` and `*-render.ps1` without fabricating output video. Install `ffmpeg` onto your system `PATH` and run the generated `.ps1` script (or re-run `build-plan --execute`).
 - **Restricted `chrome_devtools` MCP profile:** If `take_snapshot`, `navigate_page`, `click`, `take_screenshot`, or `evaluate_script` are disabled in your harness, enable those tools in your `chrome_devtools` MCP config or use `search_web` + manual browser review.
 - **Circuit breaker tripped (`OPEN`):** Inspect `system/circuit-breakers.json`, `system/logs/execution.jsonl`, and `system/dead-letters/<campaign_id>.jsonl`, then replay via `engine.py replay-dlq`.
+
+
+## 12. Harness-Neutral Runtime Hardening (Local-Only)
+
+New portable runtime primitives live in `scripts/runtime/`:
+- `harness_bridge.py --json`: conservative environment/binary discovery; MCP, browser authentication and API access still require live harness probes.
+- `checkpoint_store.py`: atomic campaign checkpoint save/load and resume-plan inspection.
+- `evidence_registry.py`: append-only, campaign-scoped research provenance and verification audit.
+
+The runtime does not host anything and does not replace the harness's native agent, browser, or MCP execution. Integration contract: [agents/runtime-execution-contract.md](./agents/runtime-execution-contract.md). Details and limitations: [references/local-runtime-hardening.md](./references/local-runtime-hardening.md).
+
+Offline regression tests:
+```powershell
+python -m unittest tests.test_runtime_hardening -v
+```
