@@ -27,7 +27,7 @@
     },
     "destination": {
       "type": "string",
-      "minLength": 1
+      "pattern": "^google-flow(-[a-z0-9-]+)?$"
     },
     "prompt_text": {
       "type": "string",
