@@ -1,4 +1,4 @@
-"""Edit-Kit x Autonomous Marketing Agency Campaign Studio: style routing, themed storyboards, MotionKit scaffolds & audio."""
+"""Flow-native campaign studio: strategy, storyboards and Flow execution manifests."""
 
 from __future__ import annotations
 
@@ -14,8 +14,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from agency_core import read_json, resolve_brand_dir, resolve_campaign_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic, write_text_atomic
 from character_identity import GenerationOrderError, MODEL_PRESERVATION_DISCLAIMER, load_character_bible
-from edit_kit.audio_engine import generate_sfx_and_music, mix_audio_tracks
-from edit_kit.project_builder import scaffold_motionkit_project, validate_motion_ledger
+from edit_kit.project_builder import validate_motion_ledger
 from edit_kit.theme_engine import extract_brand_theme
 from edit_kit.video_ref_analyzer import EDIT_KIT_STYLE_CATALOG
 
@@ -518,11 +517,15 @@ def build_campaign_video_kit(
     lead_words: list[str] | None = None,
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Build a complete Edit-Kit campaign studio package: themed storyboard + MotionKit project + frame-synced SFX/music."""
+    """Create a strategy/storyboard and a Flow-only execution manifest; never render or synthesize media locally.
+
+    Legacy parameters bpm, mood, voice_path and lead_words are accepted for CLI
+    compatibility but are not used to synthesize or process creative assets.
+    """
     clean_headline = _clean_onscreen_text(headline) if headline else _clean_onscreen_text(
         " ".join(w for w in project_slug.split() if w.lower() not in {"9x16", "16x9", "4x5", "1x1"})
     )
-    sb = build_themed_storyboard(
+    storyboard = build_themed_storyboard(
         brand_id,
         campaign_id,
         clean_headline or project_slug,
@@ -531,41 +534,76 @@ def build_campaign_video_kit(
         style=style,
         workspace_root=workspace_root,
     )
-    ledger = json.loads(Path(sb["ledger_json"]).read_text(encoding="utf-8"))
-    proj = scaffold_motionkit_project(
-        brand_id,
-        campaign_id,
-        project_slug,
-        aspect=aspect,
-        duration_sec=duration_sec,
-        style=style,
-        cues=sb["cues"],
-        ledger=ledger,
-        headline=clean_headline,
-        lead_words=lead_words,
-        workspace_root=workspace_root,
-    )
-    audio_dir = Path(proj["project_dir"]) / "audio"
-    audio_gen = generate_sfx_and_music(sb["cues"], duration_sec, audio_dir, bpm=bpm, mood=mood)
-    mix_res = mix_audio_tracks(
-        audio_dir / "mix.wav",
-        duration_sec,
-        voice_path=voice_path,
-        sfx_path=audio_gen["sfx_path"],
-        music_path=audio_gen["music_path"],
-    )
 
     root = resolve_workspace(workspace_root)
     camp_dir = resolve_campaign_dir(root, campaign_id, slugify(brand_id))
+    requested_assets = [
+        "canonical_character_product_style_environment_images",
+        "scene_videos",
+        "character_voice_and_dialogue",
+        "original_music_and_soundtrack",
+        "scene_ambience_foley_and_sound_effects",
+        "motion_graphics_titles_and_captions",
+        "colour_refinement_and_video_editing",
+        "scene_assembly_and_audio_mix_master",
+        "final_platform_exports",
+    ]
+    flow_plan = {
+        "schema_version": "1.0",
+        "brand_id": slugify(brand_id),
+        "campaign_id": campaign_id,
+        "project_slug": project_slug,
+        "creative_provider": "google_flow",
+        "creative_edit_location": "google_flow",
+        "mode": "DISCOVER_FLOW_UI_CAPABILITIES",
+        "status": "PENDING_FLOW_CAPABILITY_DISCOVERY",
+        "capability_check": {
+            "provider": "google_flow",
+            "status": "PENDING_UI_EVIDENCE",
+            "required": [
+                "image_generation", "video_generation", "video_editing", "scene_builder",
+                "voice_generation", "music_generation", "sound_design", "motion_graphics",
+                "captioning", "audio_mix_master", "final_export"
+            ],
+            "observed_at": None,
+            "evidence_ref": None
+        },
+        "tasks": [
+            {
+                "task_id": f"flow-{index:03d}",
+                "asset": asset,
+                "provider": "google_flow",
+                "edit_location": "google_flow",
+                "prompt_source": "GPT",
+                "status": "BLOCKED_UNTIL_CAPABILITY_DISCOVERY",
+                "prompt_gate_required": True
+            }
+            for index, asset in enumerate(requested_assets, start=1)
+        ],
+        "local_runtime_scope": [
+            "planning", "prompt_hashing", "checkpointing", "media_inspection",
+            "read_only_qa", "metadata_measurement", "archival", "learning"
+        ],
+        "prohibited_fallbacks": [
+            "chatgpt_image_generation", "external_image_or_video_provider",
+            "ffmpeg_render", "motionkit_render", "hyperframes_render",
+            "local_audio_synthesis", "external_tts", "external_daw", "external_video_editor"
+        ],
+        "approved_flow_project_required": True,
+        "generated_at": utc_now_iso()
+    }
+    plan_path = write_json_atomic(camp_dir / "strategy" / "flow-execution-plan.json", flow_plan)
     manifest = {
         "brand_id": slugify(brand_id),
         "campaign_id": campaign_id,
         "project_slug": project_slug,
         "generated_at": utc_now_iso(),
-        "storyboard": sb,
-        "motionkit_project": proj,
-        "audio_generation": audio_gen,
-        "audio_mix": mix_res,
+        "storyboard": storyboard,
+        "flow_execution_plan": flow_plan,
+        "flow_execution_plan_path": str(plan_path.resolve()),
+        "local_media_generation_performed": False,
+        "local_media_editing_performed": False,
+        "status": "PENDING_FLOW_UI_CAPABILITY_DISCOVERY"
     }
     manifest_path = write_json_atomic(camp_dir / "strategy" / "campaign-studio-manifest.json", manifest)
     manifest["manifest_path"] = str(manifest_path.resolve())
