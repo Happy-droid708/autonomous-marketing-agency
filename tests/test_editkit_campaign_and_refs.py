@@ -118,7 +118,7 @@ class EditKitCampaignAndRefsTests(unittest.TestCase):
         self.assertEqual(dna["video_count"], 1)
         self.assertIn(dna["primary_recommended_style"], ("saas", "motion-explainer", "creator-explainer", "bold-impact"))
 
-    def test_03_campaign_studio_storyboard_motionkit_sfx_and_qa(self) -> None:
+    def test_03_campaign_studio_creates_flow_only_plan_and_qa(self) -> None:
         wm.create_brand("Aura Tech", "AI Productivity SaaS", website_url="https://auratech.ai", workspace_root=self.ws)
         self._create_sample_logo("aura-tech")
         camp = wm.create_campaign("aura-tech", "Q4 Launch", "conversion", "full-campaign", workspace_root=self.ws)
@@ -147,7 +147,13 @@ class EditKitCampaignAndRefsTests(unittest.TestCase):
         self.assertTrue(all(task["status"] == "BLOCKED_UNTIL_CAPABILITY_DISCOVERY" for task in kit["flow_execution_plan"]["tasks"]))
         self.assertTrue(Path(kit["flow_execution_plan_path"]).exists())
 
-        # Verify Motion Doctrine Seam Gate validation catches mirrored vectors and QA blocks it
+        batch = campaign_studio.build_creative_batch_plan("aura-tech", cid, workspace_root=self.ws)
+        self.assertTrue(batch["plan"]["all_generation_and_editing_inside_flow"])
+        self.assertNotIn("chatgpt_images", batch["plan"])
+        self.assertTrue(all(item["provider"] == "google_flow" for item in batch["plan"]["flow_images_batch"]))
+        self.assertTrue(all(item["provider"] == "google_flow" for item in batch["plan"]["videos_30s"]))
+
+        # Verify Motion Doctrine ledger analysis catches mirrored vectors; this is planning QA only.
         bad_ledger = {
             "seams": [
                 {
