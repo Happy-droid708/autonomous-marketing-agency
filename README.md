@@ -309,3 +309,7 @@ Provider-ready prompts must be stored as exact GPT-authored records and pass scr
     python -m unittest discover -s tests -p "test_gpt_prompt_gate.py" -v
 
 Legacy deterministic compiled prompts are scaffolding/drafts only; they are not eligible for provider submission until replaced with an approved GPT-authored prompt record.
+
+## Professional Video & Audio Production Standard
+All generated and real-asset campaigns must pass a full post-production stage. Read the [Professional Video Post-Production Contract](prompts/video/professional-video-post-production.md) and [Professional Audio Post-Production Contract](prompts/audio/professional-audio-post-production.md), both enforced by the creative-production and video-editing workflows. Flow clips are raw scene assets, not final masters. Required finishing includes art-directed motion graphics, editorial assembly, colour correction, separate dialogue/ambience/foley/SFX/music layers, professional mix/master, measured loudness/true peak, full export playback review and independent QA. Missing required audio or unverified exports block release.
+
