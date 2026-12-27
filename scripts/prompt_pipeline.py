@@ -1507,6 +1507,7 @@ def export_script_package(
     for sc in scenes:
         fp_txt = flow_dir / f"{sc['scene_id']}.txt"
         content = (
+            "DRAFT SCAFFOLD ONLY — NOT APPROVED FOR PROVIDER SUBMISSION. Replace with an APPROVED GPT-authored prompt record and pass scripts/gpt_prompt_gate.py.\n"
             f"SCENE: {sc['scene_id']} (v{sc['version']}) | DURATION: {sc['duration_sec']}s\n"
             f"LOCKS: CHAR={sc['lock_refs'].get('character_locks')} PROD={sc['lock_refs'].get('product_locks')} "
             f"STYLE={sc['lock_refs'].get('style_lock')} ENV={sc['lock_refs'].get('environment_lock')}\n\n"
@@ -1555,7 +1556,7 @@ def export_script_package(
     )
 
     flow_prompts_md = "\n\n".join(
-        f"### Flow Prompt — `{s['scene_id']}` (v{s['version']})\n```text\n{s['compiled_flow_prompt']['prompt_text']}\n```"
+        f"### Compiler Draft — `{s['scene_id']}` (v{s['version']}) — NOT PROVIDER-READY\n> Deterministic scaffold only. GPT must author and approve the final destination-specific prompt; validate it with gpt_prompt_gate.py.\n\n```text\n{s['compiled_flow_prompt']['prompt_text']}\n```"
         for s in scenes
     )
 
@@ -1612,7 +1613,7 @@ Generated: {utc_now_iso()} | Pipeline v{pipeline['pipeline_version']} | QC Overa
 ## G. Scene-by-Scene Script (Level 5)
 {scene_script_md}
 
-## H. Flow-Ready Scene Prompts
+## H. Compiler Drafts — GPT Authoring Required Before Provider Submission
 {flow_prompts_md}
 
 ## I. Voice and Dialogue Script
@@ -1642,7 +1643,7 @@ Generated: {utc_now_iso()} | Pipeline v{pipeline['pipeline_version']} | QC Overa
 
     # Sync concise Flow export under prompts/google-flow/ for existing dashboard discovery
     gf_path = camp_dir / "prompts" / "google-flow" / "compiled-flow-prompts.md"
-    write_text_atomic(gf_path, f"# Flow-Ready Scene Prompts ({pipeline['campaign_id']})\n\n{flow_prompts_md}\n")
+    write_text_atomic(gf_path, f"# Compiler Drafts — NOT PROVIDER-READY ({pipeline['campaign_id']})\n\n{flow_prompts_md}\n")
 
     exports = {
         "pipeline_json": str(_pipeline_path(camp_dir).resolve()),
