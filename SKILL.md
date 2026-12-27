@@ -186,3 +186,6 @@ For campaign creation, follow the complete local production chain:
 The deterministic pipeline now records a brief fact ledger (source type, confidence, assumptions, unknowns and approval gates) and runs structural checks for runtime reconciliation, lock references, compiled prompts and inherited parent versions. This audit is structural only: it does not verify factual truth or inspect generated media. See `contract_validation.scope` and `schemas/multimodal-production-manifest.schema.json`.
 
 **Local-only rule:** no hosted application, database, queue or always-on service is required. Use the active harness's already available browser/MCP/model tools, probe them at runtime, and export local prompt packages when a capability is absent. Never mark generation or QA complete without the actual artifact.
+
+
+**Schema validation:** generated pipeline packages should pass both `schemas/prompt-pipeline.schema.json` and `schemas/campaign-prompt-contract.schema.json`. The multimodal asset lifecycle is tracked separately by `schemas/multimodal-production-manifest.schema.json`.
