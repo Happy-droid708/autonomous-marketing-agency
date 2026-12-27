@@ -55,6 +55,7 @@ from task_engine.engine import (
 from validation.evaluator import evaluate_brand_workspace
 from validation.schema_validator import validate_file
 from video_editor.precision_edit import generate_motion_icon, save_edit_plan, write_captions
+from flow_only_policy import FlowOnlyViolation
 
 
 def _load_module(name: str, rel_path: str):
@@ -469,46 +470,38 @@ class ProductionMarketingAgencyTests(unittest.TestCase):
         wm.create_brand("RatnaVeda Gems", "Gemstones", workspace_root=self.ws)
         camp = wm.create_campaign("ratnaveda-gems", "Reels Edit", "awareness", "video-editing", workspace_root=self.ws)
 
-        icon = generate_motion_icon("ratnaveda-gems", "ephemeris-dial", "astrolabe", workspace_root=self.ws)
-        self.assertTrue(verify_downloaded_asset(icon)["ok"])
-
-        srt, ass = write_captions(
-            "ratnaveda-gems",
-            "reel-01",
-            [{"start": 0.0, "end": 2.5, "text": "Why generic AI guesses wrong."}],
-            platform="instagram-reels",
-            workspace_root=self.ws,
-        )
-        self.assertTrue(srt.exists())
-        self.assertIn("Dialogue: 0,0:00:00.00,0:00:02.50", ass.read_text(encoding="utf-8"))
+        with self.assertRaises(FlowOnlyViolation):
+            generate_motion_icon("ratnaveda-gems", "ephemeris-dial", "astrolabe", workspace_root=self.ws)
+        with self.assertRaises(FlowOnlyViolation):
+            write_captions(
+                "ratnaveda-gems",
+                "reel-01",
+                [{"start": 0.0, "end": 2.5, "text": "Why generic AI guesses wrong."}],
+                platform="instagram-reels",
+                workspace_root=self.ws,
+            )
 
         ve_root = self.ws / "brands" / "ratnaveda-gems" / "video-editing"
         (ve_root / "raw-stock" / "clip1.mp4").write_bytes(b"\x00\x00\x00\x18ftyp" + b"0" * 32)
         (ve_root / "audio" / "voiceover" / "vo.wav").write_bytes(b"RIFF" + b"0" * 32)
         (ve_root / "audio" / "bgm" / "ambient.mp3").write_bytes(b"ID3" + b"0" * 32)
 
-        res = save_edit_plan(
-            "ratnaveda-gems",
-            {
-                "project_id": "reel-01",
-                "platform": "instagram-reels",
-                "stock_clips": [{"path": "raw-stock/clip1.mp4", "start": 0, "duration": 6}],
-                "overlays": [{"path": "motion-graphics/ephemeris-dial.png", "start": 1.0, "end": 4.0}],
-                "voiceover_path": "audio/voiceover/vo.wav",
-                "bgm_path": "audio/bgm/ambient.mp3",
-                "captions_ass_path": f"captions/{ass.name}",
-            },
-            workspace_root=self.ws,
-        )
-        self.assertTrue(Path(res["plan_path"]).exists())
-        self.assertTrue(Path(res["render_script"]).exists())
-        ps1_text = Path(res["render_script"]).read_text(encoding="utf-8")
-        self.assertIn("sidechaincompress", ps1_text)
-        self.assertIn("loudnorm", ps1_text)
+        with self.assertRaises(FlowOnlyViolation):
+            save_edit_plan(
+                "ratnaveda-gems",
+                {
+                    "project_id": "reel-01",
+                    "platform": "instagram-reels",
+                    "stock_clips": [{"path": "raw-stock/clip1.mp4", "start": 0, "duration": 6}],
+                    "overlays": [],
+                    "voiceover_path": "audio/voiceover/vo.wav",
+                    "bgm_path": "audio/bgm/ambient.mp3",
+                },
+                workspace_root=self.ws,
+            )
 
         ctx = wm.build_agent_context("ratnaveda-gems", camp["campaign_id"], "video-editor", workspace_root=self.ws)
         self.assertIn("video-editing/raw-stock/clip1.mp4", ctx["video_editing"]["raw-stock"])
-        self.assertIn("video-editing/motion-graphics/ephemeris-dial.png", ctx["video_editing"]["motion-graphics"])
 
     def test_12_list_brands_and_auto_make_references(self) -> None:
         wm.create_brand("Brand Alpha", "Jewellery", workspace_root=self.ws)
@@ -697,10 +690,10 @@ class ProductionMarketingAgencyTests(unittest.TestCase):
         self.assertFalse(any("India" in q for q in queries))
 
         # Test new universal motion icon shape + video asset discovery
-        icon = pe.generate_motion_icon("global-saas-co", "growth-chart", "chart", workspace_root=self.ws)
-        self.assertTrue(icon.exists())
+        with self.assertRaises(FlowOnlyViolation):
+            pe.generate_motion_icon("global-saas-co", "growth-chart", "chart", workspace_root=self.ws)
         inv = pe.discover_video_assets("global-saas-co", workspace_root=self.ws)
-        self.assertEqual(inv["counts"]["motion_graphics"], 1)
+        self.assertEqual(inv["counts"]["motion_graphics"], 0)
 
         doc = ag.run_doctor("global-saas-co", workspace_root=self.ws)
         self.assertTrue(doc["overall_passed"])
