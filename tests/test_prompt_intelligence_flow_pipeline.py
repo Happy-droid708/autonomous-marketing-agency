@@ -240,6 +240,8 @@ class PromptIntelligenceFlowPipelineTests(unittest.TestCase):
         self.assertIn("unknowns", brief)
         self.assertIn("approval_gates", brief)
         self.assertTrue(res["contract_validation"]["passed"])
+        contract_errors = validate_file("campaign-prompt-contract.schema.json", Path(res["exports"]["pipeline_json"]))
+        self.assertEqual(contract_errors, [], f"Campaign contract schema errors: {contract_errors}")
         self.assertEqual(res["contract_validation"]["scene_count"], len(res["scenes"]))
         for scene in res["scenes"]:
             compiled = scene["compiled_flow_prompt"]
