@@ -1,6 +1,6 @@
 # Image Generation Prompts: High-CTR Social & Campaign Posts
 
-> Prefer **ChatGPT Browser (`chatgpt.com`)** (`prompts/chatgpt/post-and-prompt-creation.md`) when browser automation is available so reference images + the official brand logo can be passed directly into visual generation and iterated interactively.
+> GPT authors the exact image prompt and copy; generate and edit the actual image only inside the authenticated Google Flow project using its current image model (for example, the currently available Nano Banana model). Upload the official logo/product references as Flow ingredients. Do not use ChatGPT image generation, Canva, another image provider or local graphics tools. If exact text/logo treatment needs correction, make a new GPT-authored edit prompt and refine it inside Flow.
 
 ## High-CTR Agency Ad Creative Template (`4:5` Feed / `1:1` Carousel)
 ```text
