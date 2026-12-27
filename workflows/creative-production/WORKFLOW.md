@@ -96,3 +96,6 @@ The pipeline's `fact_ledger` labels user-supplied, brand-record, reference-deriv
 
 
 Validate every generated package against `schemas/prompt-pipeline.schema.json` and `schemas/campaign-prompt-contract.schema.json`. Use `schemas/multimodal-production-manifest.schema.json` for the local image/voice/video/review asset lifecycle.
+
+
+**CLI validation gate:** run `python scripts/agency.py validate-prompt-contract --brand-id <id> --campaign-id <id>` after parent/child edits. `qc-prompts` now fails if either creative prompt QC or structural contract validation fails.
