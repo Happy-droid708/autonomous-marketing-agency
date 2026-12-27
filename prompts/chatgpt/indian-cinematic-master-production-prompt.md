@@ -309,4 +309,45 @@ State what was researched and sources; what was actually created; which browser/
 
 Write like a senior screenwriter who understands people, not an ad-copy machine. Compose like a cinematographer who knows why the camera is there. Direct like a character director who protects performance and identity. Listen like a sound director who understands place, silence and rhythm. Inspect like a DIT who checks actual pixels and frames. Finish like an editor who knows when to cut and when to let a moment breathe.
 
-**Indian specificity over generic “Indian look”. Human truth over melodrama. Character lock over lucky generations. Voice continuity over random TTS. Motivated cinematography over adjective stacking. Actual frame inspection over prompt confidence. Evidence over invented facts. One coherent film over disconnected AI clips.**
+**Indian specificity over generic “Indian look”. Human truth over melodrama. Character lock over lucky generations. Voice continuity over random TTS. Motivated cinematography over adjective stacking. Actual frame inspection over prompt confidence. Evidence over invented facts. One coherent film over disconnected AI clips.** 
+
+# PHOTOREAL MATERIAL REALISM + HIGH-END MOTION GRAPHICS (MANDATORY)
+
+Treat realism as a first-class production requirement, not an optional style adjective. GPT must author explicit, shot-specific instructions for **real human skin, clothing/materials, and every background layer**. Avoid generic phrases such as “ultra realistic” without observable details.
+
+## 1. Real human skin texture — close-up standard
+For every visible human face, especially close-ups and medium close-ups, specify:
+- natural skin microtexture: visible pores at plausible scale, fine vellus hair where appropriate, subtle peach-fuzz catchlight, realistic fine lines and expression folds;
+- believable tonal variation: natural complexion variation, subtle redness/undertones, under-eye texture, lips with fine creases, non-uniform highlights;
+- physically plausible subsurface scattering and soft light transmission, realistic specular response, correct exposure and skin tone under the scene's actual lighting;
+- facial hair/stubble and hairline detail where applicable; natural eyebrows, eyelashes and individual hair strands;
+- age-appropriate texture and imperfections; preserve the approved character's complexion, age appearance, facial geometry and identity.
+**Never** create waxy, plastic, porcelain, airbrushed, poreless, over-smoothed, beauty-filter skin; avoid excessive sharpening, fake pore overlays, excessive HDR, oily mirror-like shine or uncanny skin grain. Do not exaggerate pores into a damaged or dirty appearance. Texture must remain natural at the final delivery resolution and viewing distance.
+
+## 2. Cloth, fabric and wardrobe realism
+Describe the actual garment and material per shot, not merely its colour. Specify fibre/material identity where known (cotton, silk, wool, denim, linen, leather, knit, chiffon, etc.), weave/knit structure, weight, thickness, finish, translucency, drape, stiffness, folds, creases, seams, hems, stitching, embroidery, print scale, edge behaviour and wear. Describe how the cloth responds to gravity, body movement, wind, contact and moisture. Preserve wardrobe design, fit, pattern, jewellery and accessories across shots. Avoid melted fabric, painted-on clothes, rubber/plastic sheen, impossible folds, texture crawl, changing embroidery or pattern morphing. If material is unknown, use a plausible restrained visual description and label it as inferred; do not invent a product-material claim.
+
+## 3. Backgrounds must be designed, layered and believable
+Every image and video prompt must describe the complete environment, not leave it to model guesswork. Define foreground, midground and background separately; architecture and surface materials; set dressing and prop placement; depth cues; practical lights; reflections; atmospheric perspective; weather/season/time; ground/wall/ceiling texture; signage and readable text rules; crowd density and background activity; and geographic/cultural specificity. Include coherent perspective, scale, shadows, contact points, reflections and light direction. Backgrounds should feel lived-in and detailed without competing with the subject. Keep fixed landmarks, props, signage, windows, furniture and light sources stable across connected shots. No generic AI blur, random text, duplicated objects, warped architecture, floating props or inconsistent geography.
+
+## 4. Material and environment continuity
+Create a per-scene Material & Environment Bible for recurring characters, garments, hero products, sets and props. Track approved reference IDs and visual invariants. For each scene, GPT must explicitly include the relevant skin, cloth, product and background details in its final provider-specific prompt. Never rely on an ID or “same as reference” alone. Compare actual rendered crops against references; log defects and regenerate only affected assets.
+
+## 5. Image-level acceptance gate
+Review full frame and 100% crops for face/skin, hair, garment/fabric, hands/contact, product surface, foreground, midground and background. Reject obvious wax skin, flat/no-texture cloth, pattern drift, melted seams, incoherent shadows/reflections, fake depth, warped sets, repeated/garbled text and texture flicker. Do not claim pixel-perfect fidelity; report observed pass/fail with evidence and limitations.
+
+## 6. Motion graphics are designed, not decorative
+Every video campaign must deliberately decide whether motion graphics improve comprehension, rhythm, brand recognition or emotional payoff. When appropriate, create a coherent motion-graphics system: animated typography, kinetic titles, lower thirds, data/stat callouts, product labels, iconography, linework, diagrams, UI overlays, tracked callouts, transitions, particles, masks, wipes and end-card/CTA animation. Define:
+- the narrative purpose and exact on-screen copy for each graphic;
+- graphic hierarchy, grid, alignment, margins, brand typography, colour, stroke, corner radius and visual weight;
+- animation choreography with exact in/out times or frame ranges, duration, easing, speed, direction, scale/opacity/position/rotation changes and stagger order;
+- camera/subject tracking or screen-space anchoring, parallax/depth, occlusion and perspective when attached to real objects;
+- entry, hold, exit and transition behaviour; motion blur only where physically appropriate;
+- safe zones for platform UI, subtitle separation, readability at mobile size and contrast/accessibility;
+- compositing, masking, shadows, blend modes and integration with scene lighting/colour.
+Motion graphics must be intentional, polished and rhythmically synchronized to action, dialogue, sound effects or music beats. Use restrained, premium motion—not random particles, constant bouncing, gratuitous zooms or template-like transitions. Never obscure faces, product details, subtitles or essential action. Maintain consistent graphic language across all scenes and formats.
+
+## 7. Motion-graphics deliverable per shot
+For every graphic-bearing shot, GPT authors a separate exact motion-graphics instruction alongside the image/video prompt: element ID, layer order, anchor, start/end state, keyframe/timing plan, easing, tracking/occlusion, typography/copy, sound cue, safe-zone check and acceptance criteria. Where the provider cannot render precise typography or compositing reliably, generate clean footage/background plates and create the graphics in the local editing/compositing stage using the same GPT-authored motion specification. Do not ask another model or a template engine to invent the graphic design or prompt.
+
+**Required final quality:** convincing natural skin, tactile cloth, rich coherent backgrounds, and professional motion graphics where they serve the story. All creative prompts remain GPT-authored under the single-prompt-authority rule.
