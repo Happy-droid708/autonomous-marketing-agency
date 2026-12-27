@@ -427,7 +427,7 @@ def interpret_campaign_brief(
         "industry": brand.get("industry", "General"),
         "website_url": brand.get("website_url", ""),
         "product_service": product_service,
-        "product_details": first_prod.get("description") or identity.get("value_proposition") or product_service,
+        "product_details": raw.get("product_details") or first_prod.get("description") or identity.get("value_proposition") or product_service,
         "campaign_objective": campaign_objective,
         "target_audience": target_audience,
         "content_style": content_style,
@@ -446,6 +446,8 @@ def interpret_campaign_brief(
         "requested_products": raw.get("products") or [],
         "inferred_defaults": inferred_defaults,
     }
+    for fact in normalized_brief.get("fact_ledger", []):
+        fact["value"] = normalized_brief.get(fact["field"])
     return normalized_brief
 
 
@@ -613,7 +615,7 @@ def build_story_parent_prompt(brief: dict[str, Any], campaign_parent: dict[str, 
         "beginning": "Protagonist faces familiar frustration with generic guesswork while checking options at a warm desk.",
         "conflict": "Scattered advice and uncertainty create real decision fatigue at the exact moment clarity matters.",
         "emotional_progression": ["hesitation", "curious focus", "reassured discovery", "calm confidence"],
-        "resolution": f"{prod} delivers clear, verifiable guidance in real time, visibly lifting the tension.",
+        "resolution": f"The protagonist examines the available details of {prod} and makes a more considered next step without promising an unverified outcome.",
         "product_integration": f"Protagonist interacts naturally with {prod} as a practical solution emerging directly from the conflict—never a staged pitch.",
         "cta_placement": f"Final scene ({scene_count}/{scene_count}) integrates spoken endorsement and clean lower-safe-zone CTA: '{cta}'.",
         "total_duration_sec": dur,
@@ -755,15 +757,15 @@ def build_product_child_prompts(brief: dict[str, Any], refs: dict[str, Any]) -> 
             "product_id": slugify(brief["product_service"])[:32],
             "product_name": brief["product_service"],
             "product_appearance": brief["product_details"],
-            "shape": "Clean ergonomic contemporary form factor true to brand reference",
-            "color": brief["palette_prose"],
-            "texture": "Refined matte tactile surface with crisp legible detail",
-            "packaging": f"Authentic {brief['brand_name']} signature presentation with clean typography",
-            "logo": f"Official {brief['brand_name']} wordmark accurately placed without distortion",
-            "material": "Premium natural finish matching brand reference photography",
+            "shape": "Unspecified unless visible in an approved reference; do not invent a product silhouette.",
+            "color": "Use only the verified product color visible in approved references; otherwise do not assert a specific product color.",
+            "texture": "Unspecified unless visible in an approved product reference; do not invent a surface finish.",
+            "packaging": "Use only approved packaging references; omit packaging if none is supplied.",
+            "logo": "Use only an approved logo asset; omit rather than invent or approximate a logo.",
+            "material": "Unspecified unless confirmed by an approved product reference or brand record.",
             "dimensions_proportions": "Realistic human-hand scale without oversized exaggeration",
-            "distinctive_visual_details": f"Unmistakable {brief['brand_name']} visual signature with crisp real-world reflections",
-            "mandatory_product_accuracy": "Preserve exact brand logo spelling, proportions, and primary surface colors from reference.",
+            "distinctive_visual_details": "No distinctive product details supplied; do not invent them.",
+            "mandatory_product_accuracy": "Preserve only details confirmed by approved references or brand records. Do not invent geometry, material, color, packaging, logo, certifications, or claims.",
             "forbidden_alterations": [
                 "Never alter or misspell the brand logo",
                 "Never change core product shape, material, or signature colors",
@@ -797,7 +799,7 @@ def build_product_child_prompts(brief: dict[str, Any], refs: dict[str, Any]) -> 
                 "Do not invent unverified badges or extra components",
             ]),
             "reference_images": matched_imgs,
-            "reference_status": "verified_local_references" if matched_imgs else "text_plus_brand_constraints",
+            "reference_status": "reference_paths_present_unreviewed" if matched_imgs else "no_visual_reference_unverified_descriptors",\n            "visual_descriptor_provenance": "Reference paths require visual inspection before approval." if matched_imgs else "Generated placeholders are not factual product attributes; omit unsupported visual specifics.",
         }
         children.append(child)
     return children
@@ -835,7 +837,7 @@ def _scene_template_beat(idx: int, total: int, brief: dict[str, Any], chars: lis
             "character_locks": [lead["lock_id"], guide["lock_id"]] if len(chars) > 1 else [lead["lock_id"]],
             "product_locks": [prod["lock_id"]],
             "actions": f"{lead['display_name']} inspects {prod_name} naturally in hand while {guide['display_name']} offers calm clear context.",
-            "dialogue": [{"character_id": guide["character_id"], "line": f"Instead of generic guesswork, {prod_name} gives you direct grounded clarity right away."}],
+            "dialogue": [{"character_id": guide["character_id"], "line": "Let's look at the actual details, step by step."}],
             "camera_framing": "Over-shoulder medium shot balancing speaker expression and authentic product detail",
             "camera_movement": "Steady smooth lateral drift keeping both subject and product sharp",
             "mood": "Attentive curiosity turning into trust",
@@ -852,7 +854,7 @@ def _scene_template_beat(idx: int, total: int, brief: dict[str, Any], chars: lis
             "character_locks": [lead["lock_id"]],
             "product_locks": [prod["lock_id"]],
             "actions": f"{lead['display_name']} relaxes shoulders, nods with genuine relief, and holds {prod_name} steadily.",
-            "dialogue": [{"character_id": lead["character_id"], "line": "Finally something specific, clear, and actually built around real answers."}],
+            "dialogue": [{"character_id": lead["character_id"], "line": "Now I understand what I should look at before deciding."}],
             "camera_framing": "Warm medium portrait with soft background separation",
             "camera_movement": "Calm subtle dolly-in holding steady eye contact",
             "mood": "Genuine relief and reassurance",
@@ -868,7 +870,7 @@ def _scene_template_beat(idx: int, total: int, brief: dict[str, Any], chars: lis
         "character_locks": [lead["lock_id"]],
         "product_locks": [prod["lock_id"]],
         "actions": f"{lead['display_name']} gives an assured nod looking toward lens with {prod_name} cleanly framed beside an open lower safe zone for '{cta}'.",
-        "dialogue": [{"character_id": lead["character_id"], "line": f"Skip the guesswork today and start with {brief['brand_name']}."}],
+        "dialogue": [{"character_id": lead["character_id"], "line": f"Explore {brief['brand_name']} and see whether it is right for you."}],
         "camera_framing": "Clean commercial medium portrait keeping upper 14% and lower 25% clear for CTA",
         "camera_movement": "Steady locked framing with subtle gentle ease settle",
         "mood": "Warm confident invitation",
