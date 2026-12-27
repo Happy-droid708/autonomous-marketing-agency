@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import socket
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -120,6 +121,29 @@ def validate_external_url(url: str) -> tuple[bool, str]:
             return False, f"blocked_private_ip:{host}"
     except ValueError:
         pass
+    return True, "ok"
+
+
+def validate_resolved_host(host: str, *, resolver=None) -> tuple[bool, str]:
+    """Reject hostnames resolving to non-public addresses. Fetchers must repeat
+    this immediately before connecting and on every redirect (DNS rebinding).
+    This preflight does not itself pin the resolved address at connection time.
+    """
+    lookup = resolver or socket.getaddrinfo
+    try:
+        results = lookup(host, None, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        return False, f"dns_resolution_failed:{type(exc).__name__}"
+    if not results:
+        return False, "dns_no_addresses"
+    for item in results:
+        address = item[4][0].split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            return False, "dns_returned_invalid_address"
+        if not ip.is_global:
+            return False, f"blocked_non_public_resolution:{address}"
     return True, "ok"
 
 
