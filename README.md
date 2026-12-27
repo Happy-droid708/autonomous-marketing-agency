@@ -206,6 +206,7 @@ python scripts/agency.py --workspace "<ws>" campaign-video-kit `
   --brand-id kismatio --campaign-id <cid> --slug "kismatio-reel-01"
 
 # Validate the exact GPT-authored prompt before each Flow handoff
+python scripts/flow_only_policy.py --capabilities-file "<flow-ui-capabilities.json>"
 python scripts/gpt_prompt_gate.py check --file "<approved-prompt-record.json>" --destination google_flow
 
 # Summarize evidence-backed campaign learnings
