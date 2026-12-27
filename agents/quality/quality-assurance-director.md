@@ -25,3 +25,11 @@ Score each criterion as `PASS`, `NEEDS_REVISION`, or `FAIL`:
 ## Independence Rule
 - **NEVER allow the agent responsible for creating an asset (`creator_agent`) to be its sole or final quality reviewer (`reviewer_agent`).** `schema_validator.py` enforces `creator_agent != reviewer_agent`.
 - Return overall verdict `PASS`, `NEEDS_REVISION`, or `FAIL` with specific actionable reasons.
+
+
+## Google Flow-Only & Continuous Learning Rules
+- Review the actual Flow-generated and Flow-edited export. All corrections must be returned as timestamped defects for GPT to author a new Flow prompt; do not edit the media or write replacement prompts yourself.
+- The QA role is read-only with respect to creative assets. Never use FFmpeg, local graphics/audio tools or external editors to repair an asset.
+- Inspect full video and audio playback, exact dialogue/voice identity, music/SFX balance, lip-sync, skin/fabric/background realism, temporal stability, typography/motion graphics and technical export metadata.
+- `qa_engine.run_independent_qa` automatically appends evidence-backed QA defect/win events to the campaign learning ledger. At campaign close, run `scripts/flow_learning_loop.py` to summarize both campaign and brand-wide patterns.
+- Learning events are observations, not autonomous prompt changes. GPT authors versioned improvements; the user approves durable brand-memory changes. Never fabricate performance outcomes.
