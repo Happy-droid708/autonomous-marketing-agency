@@ -20,8 +20,8 @@ GPT is the only author of creative and generative prompts across this skill. It 
 - **Portable Command Definitions:** [commands/](./commands) (`brands.md`, `new-brand.md`, `campaign.md`, `blog.md`, `real-video-edit.md`, `keyword.md`, `quora-answer.md`, `auto-make-references.md`)
 - **Runtime Requirements:**
   - Python 3.8+ (pure standard library; tested on Python 3.13)
-  - Pillow (`PIL`) for custom PNG motion-graphic icon generation (`precision_edit.py make-icon`)
-  - Optional `ffmpeg` on `PATH` to render `.mp4` exports from compiled video-editing scripts
+  - Pillow (`PIL`) for read-only QA contact sheets and image inspection only
+  - Optional `ffprobe` for read-only export metadata inspection; FFmpeg rendering is disabled
   - Optional `chrome-devtools` MCP (`new_page`, `navigate_page`, `take_snapshot`, `take_screenshot`, `click`, `evaluate_script`) for live browser sessions (Meta Ads Library, Gemini, Google Flow)
 
 ### Workspace Resolution Order (`scripts/agency_core.py`)
@@ -196,17 +196,25 @@ python scripts/reporting/report_generator.py --workspace "<ws>" seo-roadmap --br
 python scripts/reporting/report_generator.py --workspace "<ws>" gemstone-report --brand-id kismatio
 ```
 
-### D. Precision Video Editing (`scripts/video_editor/precision_edit.py`)
+### D. Google Flow-Native Video Production & Editing
+
+All creative image/video/audio generation and all editing, motion graphics, captions, sound design, mix/master, scene assembly and final exports must happen inside Google Flow. The local harness only prepares GPT-authored prompts, checks Flow UI capabilities, checkpoints browser actions, inspects/measures exports, records QA and archives results.
 
 ```powershell
-# Generate transparent PNG motion-graphic icon overlay (astrolabe, compass, wallet, badge)
-python scripts/video_editor/precision_edit.py --workspace "<ws>" make-icon `
-  --brand-id kismatio --name "icon-swiss-ephemeris" --kind astrolabe --bg "#0B1026" --accent "#D4AF37" --ivory "#F8F5EE"
+# Build a storyboard and Flow-only execution manifest (does not render or synthesize media locally)
+python scripts/agency.py --workspace "<ws>" campaign-video-kit `
+  --brand-id kismatio --campaign-id <cid> --slug "kismatio-reel-01"
 
-# Compile edit-plan JSON into FFmpeg PowerShell render script (add --execute when ffmpeg is installed)
-python scripts/video_editor/precision_edit.py --workspace "<ws>" build-plan `
-  --brand-id kismatio --plan-file "brands/kismatio/video-editing/projects/kismatio-reel-01-edit-plan.json"
+# Validate the exact GPT-authored prompt before each Flow handoff
+python scripts/gpt_prompt_gate.py check --file "<approved-prompt-record.json>" --destination google_flow
+
+# Summarize evidence-backed campaign learnings
+python scripts/flow_learning_loop.py --workspace "<ws>" --brand-id kismatio --campaign-id <cid>
 ```
+
+The campaign video kit now writes a storyboard and a pending Flow execution manifest. It does not create MotionKit renders, synthesize music/SFX or mix audio locally. Legacy local render/audio functions fail closed. See [Flow-only production policy](./workflows/creative-production/WORKFLOW.md), [Flow capability reference](./references/google-flow-capability-matrix.md), and [video editing workflow](./workflows/video-editing/WORKFLOW.md).
+
+`precision_edit.py` remains for source inventory and read-only QA/metadata inspection. Its local graphics/caption/render paths are disabled.
 
 ### E. Task DAG, Approval Gates & Resilience (`scripts/task_engine/engine.py`)
 
@@ -266,7 +274,7 @@ Shows real filesystem-backed progress via **Server-Sent Events (`/api/events`)**
 
 ## 6. Troubleshooting
 
-- **`ffmpeg` not found during `/real-video-edit`:** `precision_edit.py` still builds and saves `*-edit-plan.json` and `*-render.ps1` without fabricating output video. Install `ffmpeg` onto your system `PATH` and run the generated `.ps1` script (or re-run `build-plan --execute`).
+- **A required Google Flow feature is missing:** save a screenshot and timestamp, mark the affected stage `BLOCKED_FLOW_CAPABILITY_MISSING`, and wait for the feature to become available or request human direction. Do not use FFmpeg, MotionKit, a DAW or another editor/provider as a fallback.
 - **Restricted `chrome_devtools` MCP profile:** If `take_snapshot`, `navigate_page`, `click`, `take_screenshot`, or `evaluate_script` are disabled in your harness, enable those tools in your `chrome_devtools` MCP config or use `search_web` + manual browser review.
 - **Circuit breaker tripped (`OPEN`):** Inspect `system/circuit-breakers.json`, `system/logs/execution.jsonl`, and `system/dead-letters/<campaign_id>.jsonl`, then replay via `engine.py replay-dlq`.
 
@@ -312,4 +320,9 @@ Legacy deterministic compiled prompts are scaffolding/drafts only; they are not 
 
 ## Professional Video & Audio Production Standard
 All generated and real-asset campaigns must pass a full post-production stage. Read the [Professional Video Post-Production Contract](prompts/video/professional-video-post-production.md) and [Professional Audio Post-Production Contract](prompts/audio/professional-audio-post-production.md), both enforced by the creative-production and video-editing workflows. Flow clips are raw scene assets, not final masters. Required finishing includes art-directed motion graphics, editorial assembly, colour correction, separate dialogue/ambience/foley/SFX/music layers, professional mix/master, measured loudness/true peak, full export playback review and independent QA. Missing required audio or unverified exports block release.
+
+
+## Google Flow-Only Creative Production Policy (Highest Priority)
+All campaign media generation and editing—images, character/product references, video, voice, dialogue, music, ambience, SFX, motion graphics, captions, colour treatment, compositing, scene assembly, audio mix/master and final export—must happen inside the authenticated Google Flow project. Use Flow Agent when it is visibly available; otherwise use Flow's native image/video editing and Scenebuilder. Verify feature availability in the current UI every campaign. If any required feature is missing, block the stage; never use external media generators, FFmpeg, MotionKit/HyperFrames, local audio synthesis, a DAW or another editor. Local scripts are limited to planning, GPT prompt hashing/validation, checkpointing, evidence, read-only inspection/measurement, QA, learning and archival. See [Flow capability matrix](./references/google-flow-capability-matrix.md) and [Flow-only policy module](./scripts/flow_only_policy.py).
+
 
