@@ -149,3 +149,10 @@ GPT must author explicit material-level and environment-level detail in every re
 - Inspect actual full frames and 100% crops for skin, cloth, product, hands, and all background planes; inspect video frames for texture crawl/flicker, identity/wardrobe drift, tracking slips, graphic jitter, unreadable copy and bad occlusion. Record evidence and regenerate only defects.
 
 All final provider prompts and motion-graphics instructions must be written by GPT; no other model or template may author or rewrite them.
+
+
+## Production Excellence and Provider Handoff Gate
+
+Use ../chatgpt/creative-production-excellence-standard.md as the quality contract for every campaign. Each scene prompt must explicitly cover natural human skin microtexture, tactile fabric construction and movement, foreground/midground/background design, physically credible camera/subject/environment motion, and a shot-specific motion-graphics plan wherever graphics serve the story. Specify exact copy, typography, layer order, anchor/tracking, keyframe timings, easing, occlusion, safe zones and sound synchronization.
+
+GPT alone writes final provider-specific prompts. Deterministic compiler output is draft scaffolding only; no provider may receive it as a final prompt. Store exact GPT-authored text with authoring_source=GPT, APPROVED status, destination, version and SHA-256, then run scripts/gpt_prompt_gate.py. Submit the returned text unchanged. A provider length rejection returns to GPT for a new version; never truncate or delegate rewriting.
