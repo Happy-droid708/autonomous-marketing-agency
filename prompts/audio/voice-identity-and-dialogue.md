@@ -51,3 +51,14 @@ Use only voice tools available through the active harness. Do not assume a speci
 
 ## Audio QA
 Inspect pronunciation, clipping, noise, pacing, emotional fit, speaker consistency, dialogue intelligibility, music masking and scene synchronization. Do not claim lip-sync passed unless actual audiovisual output was inspected.
+
+## Professional Recording & Post-Production Extension
+A voice bible and dialogue script are only the recording brief. The finished campaign must also include clean, editable speaker stems and a full audio post pass under Professional Audio Production & Post-Production Contract (professional-audio-post-production.md).
+
+- Prefer one isolated stem per speaker/scene. Keep dialogue separate from music, ambience and effects.
+- Preserve natural breaths, conversational overlaps, pauses and emotional nuance. Do not time-compress speech unnaturally to fit a shot.
+- Include a pronunciation dictionary and exact line/timing sheet for every scene; verify proper nouns, Hindi/Hinglish code-switching and regional pronunciation.
+- Use original or consent-authorized voices only. Store consent/usage status and reference provenance.
+- Build a scene-specific ambience/foley/SFX/music plan. Use original or licensed music with provenance; do not assume a generated music track is automatically cleared for commercial use.
+- Mix and master the actual final video soundtrack, measure loudness and true peak, check phone-speaker intelligibility, and listen to the full export. A voice-generation success response is not proof of an approved final mix.
+

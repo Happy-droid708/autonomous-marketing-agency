@@ -149,3 +149,31 @@ Validate every generated package against `schemas/prompt-pipeline.schema.json` a
 Before campaign execution, read prompts/chatgpt/creative-production-excellence-standard.md. Apply it to story, character performance, skin texture, fabric/material, background layers, camera/physical motion, motion graphics, audio, edit and actual-media QA. Each shot needs material/environment direction and a separate motion-graphics plan wherever graphics are used.
 
 **Hard execution gate:** deterministic compiler output is a draft/scaffold, never a provider-ready prompt. Before any image/video/audio provider handoff, require a versioned JSON record with authoring_source: GPT, status: APPROVED, exact prompt_text, destination and matching SHA-256. Run python scripts/gpt_prompt_gate.py check --file <record.json> --destination <provider-destination> --provider-limit-chars <limit>. Submit returned text unchanged. Missing record, hash mismatch, wrong destination, non-GPT author or non-approved status blocks execution. Never truncate or auto-rewrite to satisfy provider limits; return the constraint to GPT for a new prompt version.
+
+## PROFESSIONAL VIDEO + AUDIO FINISHING GATE (MANDATORY)
+
+Generation is not delivery. Every campaign asset must pass a complete editorial, motion-design, audio-post and export stage. Apply the Professional Video Post-Production Contract at ../../prompts/video/professional-video-post-production.md and the Professional Audio Post-Production Contract at ../../prompts/audio/professional-audio-post-production.md.
+
+### Required per-video deliverables
+1. Approved screenplay, timecoded shot/scene plan and edit decision list.
+2. Approved source footage/stills and canonical character/product/environment references.
+3. Designed edit timeline with motivated cuts, transitions, colour correction and continuity checks.
+4. Art-directed motion graphics: exact copy, typography hierarchy, branded visual system, keyframes/easing, tracking/occlusion where needed, mobile-safe placement and frame-synced transitions. Do not rely on generic presets or generated text for critical copy.
+5. Separate dialogue/voice, ambience, foley, designed SFX and music stems wherever tools permit; include a scene-by-scene cue sheet.
+6. Professionally mixed/mastered audio, measured loudness/true peak, intelligibility and sync checks.
+7. High-quality master, requested platform exports, editable project/timeline, source/stem inventory, prompt manifest and QA report.
+
+### Audio is a required production department
+- Do not treat Flow's generated audio as the final mix by default. Inspect it, retain only approved usable elements, and replace/regenerate weak dialogue, music or effects as needed.
+- Every speaking character requires an approved voice bible and consistent voice identity. Keep dialogue isolated when possible; verify pronunciation, natural delivery, timing and lip-sync.
+- Design original or properly licensed music, location ambience, foley and scene-specific SFX. Record provenance/licensing. No generic drone as a substitute for sound design.
+- Mix dialogue for phone-speaker intelligibility; automate/sidechain music ducking; sync important SFX and graphic impacts to picture. Measure the rendered master rather than trusting target settings.
+- Silent delivery is allowed only when explicitly requested. Otherwise missing audio or a placeholder bed blocks release.
+
+### Final assembly and independent release QA
+- Watch the complete rendered video at normal speed and inspect every cut, graphic animation, action-critical frame and lip-sync moment.
+- Listen to the complete export on headphones and phone/laptop speakers. Measure integrated LUFS and true peak; inspect clipping, noise, masking, phase and abrupt edits.
+- Verify codec, resolution, frame rate, duration, aspect ratio, audio streams, file integrity and safe zones using actual exported files.
+- Log timecoded defects, rerender and repeat review after any change. Only independent QA may move assets to WAITING_FOR_APPROVAL; unresolved critical issues remain BLOCKED or HUMAN_REVIEW_REQUIRED.
+- If an asset generator, voice model, browser control, FFmpeg binary, licensed source or export is unavailable, mark that stage pending and provide a reproducible edit/cue plan. Never fabricate assets or claim professional completion without evidence.
+

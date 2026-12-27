@@ -29,3 +29,26 @@ Edit real stock footage, screen recordings, and real product/brand assets—with
    - Build timeline JSON + FFmpeg render script via `precision_edit.save_edit_plan(..., execute_ffmpeg=True)`. If `ffmpeg` is absent on PATH, save the validated edit plan & `.ps1` script for local rendering without fabricating output video files.
 6. **Independent QA**:
    - Verify exported MP4 magic bytes (`verify_downloaded_asset`) and run `Quality Assurance Director` review before moving to campaign `final/`.
+
+## Professional Finishing Requirements (Mandatory)
+Apply the Professional Video Post-Production Contract at ../../prompts/video/professional-video-post-production.md and the Professional Audio Post-Production Contract at ../../prompts/audio/professional-audio-post-production.md. This workflow is not complete when FFmpeg merely concatenates clips.
+
+### Picture and motion-design pass
+- Create a timecoded edit decision list and narrative pacing plan before rendering.
+- Build a coherent visual system for typography, lower-thirds, product/UI callouts, icons, masks, tracked elements and transitions. Specify exact copy, anchors, keyframes, easing, durations, safe zones and sound-sync cues.
+- Use custom, brand-aligned graphics rather than default template overlays. Track to perspective/motion when needed; keep faces, logos, products and captions unobstructed.
+- Colour-correct for exposure/white balance/continuity, then apply a restrained creative grade. Inspect temporal flicker, identity drift, texture crawl, morphs and action continuity.
+
+### Audio production pass
+- Create separate tracks/stems for dialogue/voiceover, ambience, foley, SFX and music; retain source files.
+- Use approved consistent voices, accurate pronunciation, natural timing and consent-cleared voice references.
+- Build original or licensed music and scene-specific sound design; document provenance and licence. Do not use the code-generated chord pad as the default finished score.
+- Clean dialogue conservatively, automate/sidechain music under speech, sync foley/SFX to actual actions and graphic events, and preserve useful stereo space.
+- Measure the final export. Starting target for social masters: approximately -14 to -16 LUFS integrated and no higher than -1 dBTP true peak, unless the platform/client spec says otherwise. Verify by listening, not numbers alone.
+
+### Export and QA
+- Watch the complete export and listen to its complete mix. Check every cut, transition, graphic, caption, dialogue/lip-sync moment and SFX event.
+- Verify file integrity, video/audio codecs, dimensions, frame rate, duration, channels, sample rate, loudness and true peak.
+- Re-render and re-review after every correction. A render command or generated file alone is not a PASS.
+- If FFmpeg or any required provider is unavailable, save the complete project/edit plan and mark output PENDING_RENDER / PENDING_GENERATION; never fabricate a final export.
+

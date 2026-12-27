@@ -54,3 +54,9 @@ For each scene provide: scene/shot ID; narrative purpose; duration/aspect ratio;
 
 ## F. Render review
 Inspect multiple frames across the whole clip, including opening, action peaks, transitions and final frame. Check skin and fabric stability, character/wardrobe continuity, background geometry, realistic motion, camera path, graphic tracking, typography legibility, safe zones, occlusion, flicker and audio sync. Do not approve from a single thumbnail. Log timecodes and regenerate only failed shots.
+
+## Professional Audio and Finishing Requirements
+Image-to-video output is raw scene material. For every shot, GPT must provide a destination-specific audio brief covering dialogue/voice identity, ambience, foley, music and sound effects, with exact timing and sync points. If the image-to-video mode cannot generate reliable dialogue or audio, generate the visual cleanly and create audio as separate stems in the approved audio workflow; do not force weak native audio into the final cut.
+
+Finish the assembled sequence with professional editorial pacing, custom motion graphics, captions, colour correction, sound design and mastering. Review the full picture and full mix after export. Follow ../../audio/professional-audio-post-production.md and ../../video/professional-video-post-production.md. Generated clips alone are never a final deliverable.
+
