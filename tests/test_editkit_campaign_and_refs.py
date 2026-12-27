@@ -148,10 +148,10 @@ class EditKitCampaignAndRefsTests(unittest.TestCase):
         self.assertTrue(Path(kit["flow_execution_plan_path"]).exists())
 
         batch = campaign_studio.build_creative_batch_plan("aura-tech", cid, workspace_root=self.ws)
-        self.assertTrue(batch["plan"]["all_generation_and_editing_inside_flow"])
-        self.assertNotIn("chatgpt_images", batch["plan"])
-        self.assertTrue(all(item["provider"] == "google_flow" for item in batch["plan"]["flow_images_batch"]))
-        self.assertTrue(all(item["provider"] == "google_flow" for item in batch["plan"]["videos_30s"]))
+        self.assertTrue(batch["all_generation_and_editing_inside_flow"])
+        self.assertNotIn("chatgpt_images", batch)
+        self.assertTrue(all(item["provider"] == "google_flow" for item in batch["flow_images_batch"]))
+        self.assertTrue(all(item["provider"] == "google_flow" for item in batch["videos_30s"]))
 
         # Verify Motion Doctrine ledger analysis catches mirrored vectors; this is planning QA only.
         bad_ledger = {
