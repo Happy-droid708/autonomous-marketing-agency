@@ -93,3 +93,6 @@ Use the following handoffs after the 5-level prompt pipeline:
 The pipeline's `fact_ledger` labels user-supplied, brand-record, reference-derived and inferred values. Unknown product attributes must not be fabricated: omit unverified logo, packaging, material, color, geometry and performance details. Use `validate_prompt_contract()` to check structural integrity and reconcile scene runtime. It cannot establish semantic truth or visual quality.
 
 **Fallback:** if Gemini, image generation, voice generation or Flow access is unavailable, continue only with safe local stages, export the handoff files and report the missing capability. Never fake a completed provider run.
+
+
+Validate every generated package against `schemas/prompt-pipeline.schema.json` and `schemas/campaign-prompt-contract.schema.json`. Use `schemas/multimodal-production-manifest.schema.json` for the local image/voice/video/review asset lifecycle.
