@@ -118,6 +118,8 @@ Before any generative campaign production, follow [Campaign Prompt Architect](..
 6. Keep prompt-level QC distinct from media-level QA. A text score never proves identity, logo, lip-sync, visual quality, or successful export.
 7. If browser/MCP access is missing, export the complete Flow-ready package locally and report that video generation was not executed. Never claim a browser action or export succeeded without evidence.
 
+**GPT-only execution gate:** The deterministic pipeline may create structural drafts/placeholders for persistence and validation, but those drafts are NOT provider-ready and must never be submitted. Before any image/video/voice/audio generation, GPT must replace each destination prompt with a complete authored version and record `authoring_source: GPT`, `prompt_id`, `version`, `destination`, exact `prompt_text` and a content hash. Flow/browser execution must read and submit that exact stored text unchanged. If absent, stop with `GPT_PROMPT_REQUIRED`. A provider-specific limit requires GPT to author a new version; never truncate or paraphrase in code.
+
 The existing `scripts/prompt_pipeline.py`, JSON schema, CLI and Flow Studio remain the implementation source of truth for persisted state. Extend them only when an executable gap is demonstrated by tests; do not create a duplicate pipeline or hosted service.
 
 ## Multimodal Parent/Child Production — Mandatory Sequence
