@@ -1,7 +1,8 @@
 """Regression tests for the GPT-only provider prompt gate."""
 from __future__ import annotations
-import hashlib, json, tempfile, unittest
+import hashlib, json, tempfile, unittest, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from gpt_prompt_gate import PromptGateError, append_prompt_record, assert_gpt_prompt_ready, load_prompt_record, sha256_text, validate_prompt_record
 
 def make_record(**overrides):
