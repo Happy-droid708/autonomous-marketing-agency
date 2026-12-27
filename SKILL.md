@@ -166,7 +166,7 @@ For Indian character-led ads, branded films, short films, reels and narrative vi
 
 It mandates browser-grounded regional research, a genuinely interesting screenplay before generation, versioned character and voice locks, shot-level cinematography, image crop/reference inspection, temporal video-frame QA, continuity-ledger updates and honest capability reporting. Indian cultural detail must be region-specific and evidence-aware, never generic decorative shorthand. “Pixel-level” is an inspection discipline, not a promise that semantic identity can be mathematically guaranteed.
 
-Execution order: research → story territories → selected screenplay → Campaign/Story Parent → Character + Voice + Product/Style/Environment Bibles → canonical reference approval → scene/shot graph → provider-specific generation → actual media inspection → targeted regeneration → Flow-native edit/finish → final approval. Keep generation and QA states separate.
+Execution order: research → story territories → selected screenplay → Campaign/Story Parent → Character + Voice + Product/Style/Environment Bibles → canonical reference approval inside Flow → scene/shot graph → GPT-authored Flow prompts → image/video/audio generation inside Flow → all editing/graphics/audio mix/assembly inside Flow → read-only media inspection → targeted Flow edit/regeneration → final approval. Keep generation and QA states separate.
 
 ## SINGLE PROMPT AUTHORITY — GPT ONLY (NON-NEGOTIABLE)
 
