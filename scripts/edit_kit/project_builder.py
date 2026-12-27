@@ -20,6 +20,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from agency_core import read_json, resolve_brand_dir, resolve_campaign_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic, write_text_atomic
+from flow_only_policy import assert_flow_only_operation
 from edit_kit.theme_engine import extract_brand_theme
 from video_editor.precision_edit import find_ffmpeg_binary
 
