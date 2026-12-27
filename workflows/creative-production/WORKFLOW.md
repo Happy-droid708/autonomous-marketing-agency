@@ -30,7 +30,7 @@ The local harness is allowed to research, plan, write/hash GPT prompts, manage r
 GPT is the sole author of every creative prompt and creative copy: campaign/story, screenplay, character/product/style/location reference, image, video, Flow edit, dialogue/voice, music, SFX, motion graphics, captions, negative and regeneration prompts.
 
 - Research/browser tools collect evidence only. Gemini/other models may critique or identify defects only; they never author, rewrite or paraphrase prompts.
-- Store exact GPT-authored prompt text, destination=google_flow, prompt ID/version, source parent versions, reference IDs, status=APPROVED and SHA-256 in the campaign manifest.
+- Store exact GPT-authored prompt text, destination=google-flow-<operation>, prompt ID/version, source parent versions, reference IDs, status=APPROVED and SHA-256 in the campaign manifest.
 - Run `scripts/gpt_prompt_gate.py` immediately before each Flow handoff. Submit the exact returned text unchanged.
 - Flow Agent may reason and execute UI actions, but the submitted creative instruction must remain the approved GPT-authored text. Do not let agent-side creative rewriting override it. If the agent proposes edits, return the proposal to GPT for an approved version.
 - Provider rejection or text limit returns to GPT for a new version. Never truncate, paraphrase or route to another model.
