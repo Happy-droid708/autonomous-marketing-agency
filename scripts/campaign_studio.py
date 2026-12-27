@@ -273,7 +273,7 @@ def build_creative_batch_plan(
         "No media was generated locally. Validate current Flow UI capabilities and submit approved GPT-authored prompts through the prompt gate.",
     ]
     md_path = write_text_atomic(camp_dir / "strategy" / "creative-batch-plan.md", "\n".join(md_lines) + "\n")
-    return {"plan": plan, "json_path": str(json_path.resolve()), "markdown_path": str(md_path.resolve())}
+    return {**plan, "json_path": str(json_path.resolve()), "markdown_path": str(md_path.resolve())}
 
 
 
