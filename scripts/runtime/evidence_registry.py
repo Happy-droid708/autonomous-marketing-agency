@@ -34,7 +34,7 @@ def add_evidence(workspace: str|Path, brand_id: str, campaign_id: str, *, claim:
       "independent_source_group":independent_source_group,"notes":notes,"recorded_at":now()}
     path=Path(workspace).resolve()/"brands"/brand_id/"campaigns"/campaign_id/"research"/"evidence.jsonl"
     path.parent.mkdir(parents=True,exist_ok=True)
-    with path.open("a",encoding="utf-8",newline="\\n") as f: f.write(json.dumps(record,ensure_ascii=False)+"\\n")
+    with path.open("a",encoding="utf-8",newline="\n") as f: f.write(json.dumps(record,ensure_ascii=False)+"\n")
     return record
 def audit_evidence(path: str|Path) -> dict[str,Any]:
     p=Path(path); records=[]
