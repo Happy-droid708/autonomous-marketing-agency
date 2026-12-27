@@ -288,3 +288,6 @@ The campaign production architecture is documented in [Campaign Prompt Architect
 The local `scripts/prompt_pipeline.py` creates a source-aware fact ledger, tracks assumptions/unknowns/approval gates, injects opening and ending continuity plus parent-version snapshots into compiled scene prompts, and runs structural contract checks. Product attributes not supported by approved references or brand records are explicitly treated as unknown; generated placeholder descriptions are not product facts.
 
 Use `schemas/multimodal-production-manifest.schema.json` to track reference images, voice assets, scene renders, provider runs and review states. `GENERATED_UNREVIEWED` must not be promoted to `APPROVED` without inspecting the actual asset. The workflow remains local-first and does not require hosting or new infrastructure.
+
+
+Schemas: [Campaign Prompt Contract](./schemas/campaign-prompt-contract.schema.json), [Multimodal Production Manifest](./schemas/multimodal-production-manifest.schema.json), and the existing [Prompt Pipeline Schema](./schemas/prompt-pipeline.schema.json).
