@@ -61,5 +61,5 @@ Listen to the complete Flow final export on headphones and phone/laptop speakers
 
 Log findings with timestamps and PASS / FAIL / HUMAN REVIEW. Re-render and re-listen after any audio change.
 
-## 8. Failure policy
-Missing dialogue, voice drift, bad pronunciation, audible artefacts, unlicensed music, severe masking, clipping or broken sync are release blockers. If generation or mixing tools are unavailable, create a complete cue sheet and clean recording script, mark the asset pending, and do not fabricate a finished audio file or mark the campaign complete.
+## 8. Flow-only failure policy
+Missing dialogue, voice drift, bad pronunciation, audible artefacts, unlicensed music, severe masking, clipping or broken sync are release blockers. If Flow generation or mixing tools are unavailable, create a cue sheet and clean GPT-authored Flow brief, mark the asset pending, and do not route audio generation or mixing to another tool or fabricate a finished audio file.
