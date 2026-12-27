@@ -573,10 +573,10 @@ def build_campaign_parent_prompt(brief: dict[str, Any]) -> dict[str, Any]:
             f"Stay strictly inside {brand_name} identity ({tone_str}); preserve brand colors ({brief['palette_prose']}) and avoid competitor tropes."
         ),
         "product_visual_constraints": _sanitize_visual_prose(
-            f"Show {brief['product_service']} with accurate shape, finish, and authentic hand-held interaction; never distort logo or packaging."
+            f"Show only product attributes for {brief['product_service']} supported by approved references or brand records; omit unsupported logo, packaging, material, color, and performance details."
         ),
         "character_identity_constraints": "Attach canonical character reference images and preserve exact face, hair, age, build, wardrobe, and voice lock across every scene.",
-        "storytelling_approach": "Story-first slice-of-life arc where the product arrives as a natural turning point rather than a forced commercial pitch.",
+        "storytelling_approach": "Story-first slice-of-life arc where the offering is explored naturally; do not imply unverified outcomes or endorsements.",
         "narrative_structure": f"{scene_count}-scene progression: Hook -> Friction -> Organic Product Discovery -> Relief & CTA",
         "video_format": f"{brief['platform']} vertical/widescreen ({brief['aspect_ratio']}), {int(brief['duration_sec'])}s total",
         "scene_structure": f"{scene_count} self-contained clips (~{round(brief['duration_sec'] / scene_count, 1)}s each) bridged by explicit continuity states",
@@ -616,8 +616,8 @@ def build_story_parent_prompt(brief: dict[str, Any], campaign_parent: dict[str, 
         "conflict": "Scattered advice and uncertainty create real decision fatigue at the exact moment clarity matters.",
         "emotional_progression": ["hesitation", "curious focus", "reassured discovery", "calm confidence"],
         "resolution": f"The protagonist examines the available details of {prod} and makes a more considered next step without promising an unverified outcome.",
-        "product_integration": f"Protagonist interacts naturally with {prod} as a practical solution emerging directly from the conflict—never a staged pitch.",
-        "cta_placement": f"Final scene ({scene_count}/{scene_count}) integrates spoken endorsement and clean lower-safe-zone CTA: '{cta}'.",
+        "product_integration": f"Protagonist examines {prod} as the subject of a grounded demonstration; show only capabilities confirmed in the brief or approved brand records.",
+        "cta_placement": f"Final scene ({scene_count}/{scene_count}) presents the approved CTA '{cta}' without inventing a testimonial or endorsement.",
         "total_duration_sec": dur,
         "scene_count": scene_count,
         "scene_transitions": transitions,
@@ -849,7 +849,7 @@ def _scene_template_beat(idx: int, total: int, brief: dict[str, Any], chars: lis
         }
     if idx == total - 1 and total >= 4:
         return {
-            "objective": "Emotional relief and authentic product proof moment",
+            "objective": "Grounded product detail moment and considered next step",
             "characters_present": [lead["character_id"]],
             "character_locks": [lead["lock_id"]],
             "product_locks": [prod["lock_id"]],
