@@ -229,6 +229,22 @@ def analyze_and_record_performance(
         workspace_root=root,
     )
 
+    flow_learning_event = None
+    try:
+        from flow_learning_loop import record_learning_event
+        flow_learning_event = record_learning_event(
+            norm_brand,
+            campaign_id,
+            event_type="PERFORMANCE_RESULT",
+            observation=f"Verified campaign performance metrics imported for objective '{objective}'.",
+            evidence_refs=[str(fb_path)],
+            outcome="OBSERVED",
+            metrics=metrics,
+            workspace_root=root,
+        )
+    except Exception as exc:
+        flow_learning_event = {"recorded": False, "error": f"{type(exc).__name__}: {exc}"}
+
     memory_updated = False
     if update_memory and recommendations:
         wm = _load_wm()
@@ -260,6 +276,7 @@ def analyze_and_record_performance(
         "comparisons": comparisons,
         "recommendations": recommendations,
         "feedback_path": str(fb_path),
+        "flow_learning_event": flow_learning_event,
         "memory_updated": memory_updated,
     }
 
