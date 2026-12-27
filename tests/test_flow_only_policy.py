@@ -16,7 +16,7 @@ from flow_only_policy import (
     validate_flow_capabilities,
     verify_flow_result,
 )
-from flow_learning_loop import record_learning_event, summarize_learning
+from flow_learning_loop import record_learning_event, summarize_brand_learning, summarize_learning
 
 
 class FlowOnlyPolicyTests(unittest.TestCase):
@@ -66,6 +66,23 @@ class FlowOnlyPolicyTests(unittest.TestCase):
             self.assertEqual(summary["recurring_defects"][0]["pattern"], "voice drift")
             self.assertFalse(summary["auto_prompt_rewrite"])
             self.assertFalse(summary["auto_memory_promotion"])
+
+
+    def test_brand_learning_rolls_up_multiple_campaigns_without_auto_promoting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            record_learning_event("test-brand", "camp-1", event_type="QA_DEFECT", observation="caption too close to edge",
+                                  evidence_refs=["qa/c1.json"], workspace_root=tmp)
+            record_learning_event("test-brand", "camp-2", event_type="QA_DEFECT", observation="caption too close to edge",
+                                  evidence_refs=["qa/c2.json"], workspace_root=tmp)
+            record_learning_event("test-brand", "camp-2", event_type="QA_WIN", observation="natural voice performance",
+                                  evidence_refs=["qa/c2-win.json"], user_approved=True, workspace_root=tmp)
+            summary = summarize_brand_learning("test-brand", workspace_root=tmp)["summary"]
+            self.assertEqual(summary["campaign_count_with_learning"], 2)
+            self.assertEqual(summary["recurring_defects"][0]["count"], 2)
+            self.assertEqual(summary["approved_learning_count"], 1)
+            self.assertTrue(summary["performance_comparisons_require_matching_objective_audience_offer_format_and_time_window"])
+            self.assertFalse(summary["auto_memory_promotion"])
+
 
 
 if __name__ == "__main__":
