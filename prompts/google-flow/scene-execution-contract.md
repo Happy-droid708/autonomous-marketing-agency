@@ -94,3 +94,14 @@ Never modify unrelated scenes or lower acceptance criteria to force PASS.
 
 ## Operational safety
 Ground browser actions in the visible current UI. Never claim success without observing the generated asset and confirming its saved location. Do not bypass login, CAPTCHA, access controls or safety restrictions. Do not purchase credits, subscribe, publish, share publicly or send assets externally without explicit approval. If browser/MCP access is unavailable, export Flow-ready prompts and report that generation was not executed.
+
+ 
+# MOTION GRAPHICS, MATERIAL REALISM & CONTINUITY ADDENDUM
+
+For every approved scene child prompt, include detailed material realism and a deliberate graphics decision.
+
+**Material realism:** Specify natural human skin texture (plausible pores, vellus hair, fine lines, subtle tonal variation, realistic subsurface scattering and non-plastic highlights); exact fabric properties (material, weave, weight, drape, folds, seams, stitching, embroidery/print, finish and movement response); and a fully designed layered environment (foreground/midground/background, architecture, surface materials, props, practical lights, reflections, atmosphere, signage and spatial depth). Preserve approved references and continuity. Explicitly reject waxy skin, airbrushing, rubbery/melted cloth, pattern crawl, warped backgrounds, floating props and random text.
+
+**Motion graphics:** If they improve the story, define the complete motion system—not just “add graphics”. Include exact on-screen copy, element IDs, typography, hierarchy, grid, brand colours, layer order, anchors, start/hold/end states, keyframe times or frame ranges, duration, easing, direction, scale/position/opacity/rotation, stagger, tracking/parallax/occlusion, transition, sound synchronization, platform safe zones and mobile legibility. Keep graphics visually consistent across scenes. Do not obscure faces, hero products, subtitles or action. Avoid random particles and gratuitous effects.
+
+Separate camera motion, actor/object motion, environmental motion and graphic animation. State opening/mid/action/ending frame states and preserve identity, wardrobe, material texture, set geometry and light direction through the whole clip. If the video provider cannot produce reliable typography or tracking, generate a clean plate and finish graphics locally from GPT-authored instructions. Never let a provider enhancer or another model rewrite the prompt.
