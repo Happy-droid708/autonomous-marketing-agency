@@ -142,3 +142,10 @@ Validate every generated package against `schemas/prompt-pipeline.schema.json` a
 
 
 **CLI validation gate:** run `python scripts/agency.py validate-prompt-contract --brand-id <id> --campaign-id <id>` after parent/child edits. `qc-prompts` now fails if either creative prompt QC or structural contract validation fails.
+
+
+## Production Excellence + GPT Prompt Gate (required)
+
+Before campaign execution, read prompts/chatgpt/creative-production-excellence-standard.md. Apply it to story, character performance, skin texture, fabric/material, background layers, camera/physical motion, motion graphics, audio, edit and actual-media QA. Each shot needs material/environment direction and a separate motion-graphics plan wherever graphics are used.
+
+**Hard execution gate:** deterministic compiler output is a draft/scaffold, never a provider-ready prompt. Before any image/video/audio provider handoff, require a versioned JSON record with authoring_source: GPT, status: APPROVED, exact prompt_text, destination and matching SHA-256. Run python scripts/gpt_prompt_gate.py check --file <record.json> --destination <provider-destination> --provider-limit-chars <limit>. Submit returned text unchanged. Missing record, hash mismatch, wrong destination, non-GPT author or non-approved status blocks execution. Never truncate or auto-rewrite to satisfy provider limits; return the constraint to GPT for a new prompt version.
