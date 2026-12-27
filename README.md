@@ -211,6 +211,9 @@ python scripts/gpt_prompt_gate.py check --file "<approved-prompt-record.json>" -
 
 # Summarize evidence-backed campaign learnings
 python scripts/flow_learning_loop.py --workspace "<ws>" --brand-id kismatio --campaign-id <cid>
+
+# Record explicit user feedback with evidence; add --approved only for a user-approved reusable decision
+python scripts/flow_learning_loop.py --workspace "<ws>" --brand-id kismatio --campaign-id <cid> --event-type USER_FEEDBACK --observation "The opening shot needs a clearer product reveal" --evidence-ref "qa/scene-01-review.json"
 ```
 
 The campaign video kit now writes a storyboard and a pending Flow execution manifest. It does not create MotionKit renders, synthesize music/SFX or mix audio locally. Legacy local render/audio functions fail closed. See [Flow-only production policy](./workflows/creative-production/WORKFLOW.md), [Flow capability reference](./references/google-flow-capability-matrix.md), and [video editing workflow](./workflows/video-editing/WORKFLOW.md).
