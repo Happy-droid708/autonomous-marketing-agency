@@ -7,7 +7,7 @@ GPT is the sole author of all creative prompts and copy. The active harness oper
 
 ## GPT-only prompt handoff
 1. GPT authors each destination-specific Flow prompt: image, video, video edit, voice, music, SFX, graphics, caption, targeted fix and regeneration.
-2. Persist exact prompt text with `authoring_source=GPT`, prompt ID/version, `destination=google_flow`, parent versions, reference IDs, approval status and SHA-256.
+2. Persist exact prompt text with `authoring_source=GPT`, prompt ID/version, `destination=google-flow-<operation>`, parent versions, reference IDs, approval status and SHA-256.
 3. Validate with `scripts/gpt_prompt_gate.py` immediately before handoff.
 4. Submit the exact returned text unchanged. Browser automation may only populate the visible Flow UI and set non-creative controls.
 5. Flow Agent may execute multi-step operations but must not replace GPT-authored creative text. Any proposed prompt change returns to GPT for authorship/versioning.
