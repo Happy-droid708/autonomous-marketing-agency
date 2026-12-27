@@ -295,3 +295,17 @@ Use `schemas/multimodal-production-manifest.schema.json` to track reference imag
 
 
 Schemas: [Campaign Prompt Contract](./schemas/campaign-prompt-contract.schema.json), [Multimodal Production Manifest](./schemas/multimodal-production-manifest.schema.json), and the existing [Prompt Pipeline Schema](./schemas/prompt-pipeline.schema.json).
+
+
+## Creative Production Excellence Standard
+
+The shared production bar is defined in prompts/chatgpt/creative-production-excellence-standard.md. It governs story craft, character performance, realistic skin microtexture, tactile cloth/fabric, layered environments, product accuracy, physical motion, professional motion graphics, sound, edit/finish and evidence-led QA. Review actual rendered media, not prompt wording or thumbnails.
+
+## GPT-only prompt execution gate
+
+Provider-ready prompts must be stored as exact GPT-authored records and pass scripts/gpt_prompt_gate.py before handoff. The gate verifies authoring_source=GPT, APPROVED status, destination, exact-text SHA-256 integrity and provider character limits. It never truncates or rewrites prompts. If a provider limit is exceeded, GPT must author a new version. Run:
+
+    python scripts/gpt_prompt_gate.py check --file path/to/gpt-prompt-record.json --destination google-flow-image-to-video --provider-limit-chars 5000
+    python -m unittest discover -s tests -p "test_gpt_prompt_gate.py" -v
+
+Legacy deterministic compiled prompts are scaffolding/drafts only; they are not eligible for provider submission until replaced with an approved GPT-authored prompt record.
