@@ -61,3 +61,20 @@ When producing character-driven campaign videos (`init-dag --workflow character-
    - Agent 15 independently runs `qa_engine.py` + `agency.py qa-video` (format, `-14 LUFS` loudness, `<= 33ms` SFX sync, contact sheet, and campaign-wide identity validation) and rejects any video with Critical defects, identity drift, missing multi-character voices (Flow track), or Seam Gate errors.
 5. **Final Approval Gate**:
    - Present QA-passed assets (`WAITING_FOR_APPROVAL`) before moving to `brands/<brand_id>/campaigns/<campaign_id>/final/`.
+
+
+## Parent/Child Prompt Contract (Mandatory)
+
+Before any generative campaign production, follow [Campaign Prompt Architect](../../prompts/chatgpt/campaign-prompt-architect.md) as the two-pass design-and-production contract. The hierarchy is:
+
+`Campaign Parent → Story Parent → Character/Product/Style/Environment Bibles → Scene Child → Google Flow Compiled Prompt`.
+
+1. Resolve source-of-truth precedence and label facts as verified, user-supplied, inferred, or unknown.
+2. Do not invent product facts, claims, character attributes, or missing reference paths. Ask only for consequential unknowns; use conservative defaults for reversible creative decisions.
+3. Each scene child is self-contained: include its relevant inherited locks, exact action, camera, environment, dialogue/audio, duration, opening/ending continuity, references, negative constraints, and parent version dependencies.
+4. A child may specialize a parent but cannot silently override it. Record dependency edges and selectively propagate parent changes; do not rebuild unaffected scenes.
+5. After compilation, execute using [Google Flow Scene Executor](../../prompts/google-flow/scene-execution-contract.md): one scene at a time, observe the rendered clip, validate actual output, update the continuity ledger, and perform bounded targeted regeneration.
+6. Keep prompt-level QC distinct from media-level QA. A text score never proves identity, logo, lip-sync, visual quality, or successful export.
+7. If browser/MCP access is missing, export the complete Flow-ready package locally and report that video generation was not executed. Never claim a browser action or export succeeded without evidence.
+
+The existing `scripts/prompt_pipeline.py`, JSON schema, CLI and Flow Studio remain the implementation source of truth for persisted state. Extend them only when an executable gap is demonstrated by tests; do not create a duplicate pipeline or hosted service.
