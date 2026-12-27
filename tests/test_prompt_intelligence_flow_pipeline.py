@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -243,6 +245,16 @@ class PromptIntelligenceFlowPipelineTests(unittest.TestCase):
         contract_errors = validate_file("campaign-prompt-contract.schema.json", Path(res["exports"]["pipeline_json"]))
         self.assertEqual(contract_errors, [], f"Campaign contract schema errors: {contract_errors}")
         self.assertEqual(res["contract_validation"]["scene_count"], len(res["scenes"]))
+        cli_out = io.StringIO()
+        with contextlib.redirect_stdout(cli_out):
+            cli_code = agency.main([
+                "--workspace", str(self.ws),
+                "validate-prompt-contract",
+                "--brand-id", "kismatio",
+                "--campaign-id", "kismatio-provenance-contract",
+            ])
+        self.assertEqual(cli_code, 0)
+        self.assertTrue(json.loads(cli_out.getvalue())["passed"])
         for scene in res["scenes"]:
             compiled = scene["compiled_flow_prompt"]
             self.assertIn("parent_versions", compiled)
