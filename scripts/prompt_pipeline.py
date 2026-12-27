@@ -551,6 +551,13 @@ def build_campaign_parent_prompt(brief: dict[str, Any]) -> dict[str, Any]:
             f"{brand_name} ({brief['industry']}): voice is {tone_str}; visual world uses {brief['palette_prose']} tones."
         ),
         "product_identity": _sanitize_visual_prose(f"{brief['product_service']} — {brief['product_details']}"),
+        "product_identity_source": next((item for item in brief.get("fact_ledger", []) if item.get("field") == "product_details"), {"source_type": "unknown", "confidence": "low"}),
+        "claim_policy": "Use only claims explicitly supplied by the user or supported by approved brand records. Never invent performance, medical, financial, certification, price, ranking, testimonial, or guarantee claims.",
+        "evidence_constraints": [
+            "Distinguish verified facts, user-supplied claims, observations, estimates, hypotheses, and creative assumptions.",
+            "Do not promote inferred values into product facts.",
+            "If product geometry, color, material, packaging, logo, or capabilities are unknown, omit those specifics rather than inventing them.",
+        ],
         "character_identities": "Recurring grounded characters with locked face, wardrobe, accessories, and natural conversational voice.",
         "character_appearance": "Authentic relatable protagonists and calm brand specialist with realistic skin pores and natural wardrobe folds.",
         "character_voice": f"Natural conversational cadence matching {tone_str}; crisp pronunciation with zero robotic rush.",
