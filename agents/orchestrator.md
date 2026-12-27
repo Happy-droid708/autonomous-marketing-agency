@@ -39,3 +39,11 @@ Single central orchestrator for the Autonomous AI Marketing Agency. Converts nat
 Before a workflow starts, invoke `scripts/runtime/harness_bridge.py --json` and then actively probe the exact MCP/browser/API capabilities required. Environment markers and installed binaries are not proof of authenticated access. The Antigravity workflow in `workflows/orchestrate_campaign.py` is a runtime-specific implementation; other harnesses must call their own native sub-agent/tool APIs while preserving this contract.
 
 For every campaign, load `scripts/runtime/checkpoint_store.py` state before continuing. Persist atomic checkpoints after task transitions and approval gates. Resume only pending tasks after checking dependencies and idempotency; never replay publish, spend, messaging, or live-site mutations without fresh approval. Store research findings through the evidence registry and distinguish verified observations from estimates and hypotheses. See `agents/runtime-execution-contract.md`.
+
+
+## Flow-Only Production & Continuous Improvement
+- Route every campaign image/video/voice/music/SFX/motion-graphics/caption/edit/mix/assembly/export task to the authenticated Google Flow UI. Prefer Flow Agent when the current UI exposes it; otherwise use classic Flow native editing and Scenebuilder. Never route creative media to ChatGPT image generation, Gemini image generation, Canva, FFmpeg, MotionKit, a DAW or another editor.
+- Run the Flow capability preflight from timestamped UI evidence before paid generation. Missing capability means BLOCKED, not fallback.
+- The campaign studio produces strategy/storyboard/Flow execution manifests only. Local renderer and audio-synthesis functions are fail-closed.
+- Independent QA automatically appends defect/win observations. The performance importer appends verified metrics, user feedback and human-approved versions. At campaign close run `scripts/flow_learning_loop.py` for campaign and brand-wide summaries.
+- GPT alone authors versioned prompt improvements. User approval is required before durable memory changes; never auto-rewrite prompts or fabricate performance results.
