@@ -1,6 +1,6 @@
 # Command: `/real-video-edit`
 
-Precision edit real stock video, genuine UI recordings, and real brand assets with custom motion-graphic icons, voice/BGM audio ducking, and Reels/YouTube safe-zone captions inside `brands/<brand_id>/video-editing/`. Supports `/brands -> <Brand> -> /real-video-edit` and `/real-video-edit -> /new-brand`.
+Edit user-supplied stock footage, genuine UI recordings and real brand assets entirely inside Google Flow. Flow is the only place where creative video, graphics, captions, audio, transitions, colour treatment, assembly and export may be generated or edited. Supports `/brands -> <Brand> -> /real-video-edit` and `/real-video-edit -> /new-brand`.
 
 ## Execution Steps
 1. Prepare brand context, memory and source/licence inventory using the workspace manager and reference engine.
