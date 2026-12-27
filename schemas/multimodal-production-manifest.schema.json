@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/multimodal-production-manifest.schema.json",
+  "title": "MultimodalProductionManifest",
+  "type": "object",
+  "required": ["schema_version", "brand_id", "campaign_id", "approval_status", "assets", "scene_reviews", "voice_profiles", "provider_runs", "updated_at"],
+  "additionalProperties": true,
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0"},
+    "brand_id": {"type": "string", "minLength": 1},
+    "campaign_id": {"type": "string", "minLength": 1},
+    "approval_status": {"type": "string", "enum": ["DRAFT", "WAITING_FOR_APPROVAL", "APPROVED", "BLOCKED"]},
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["asset_id", "asset_type", "entity_id", "status"],
+        "properties": {
+          "asset_id": {"type": "string"},
+          "asset_type": {"type": "string", "enum": ["character_reference", "product_reference", "style_reference", "environment_reference", "voice", "scene_video", "scene_image", "music", "sfx", "final_video"]},
+          "entity_id": {"type": "string"},
+          "version": {"type": "integer", "minimum": 1},
+          "local_path": {"type": "string"},
+          "source_reference_paths": {"type": "array", "items": {"type": "string"}},
+          "provider": {"type": "string"},
+          "status": {"type": "string", "enum": ["GENERATED_UNREVIEWED", "APPROVED_REFERENCE", "APPROVED", "REJECTED", "NEEDS_REVIEW"]},
+          "created_at": {"type": "string"}
+        }
+      }
+    },
+    "scene_reviews": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["scene_id", "asset_id", "review_status", "checks"],
+        "properties": {
+          "scene_id": {"type": "string"},
+          "asset_id": {"type": "string"},
+          "review_status": {"type": "string", "enum": ["PASS", "FAIL", "NEEDS_HUMAN_REVIEW", "NOT_REVIEWED"]},
+          "checks": {"type": "array", "items": {"type": "object"}},
+          "media_evidence_paths": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "voice_profiles": {"type": "array", "items": {"type": "object", "required": ["voice_id", "character_id", "language", "consent_status"]}},
+    "provider_runs": {"type": "array", "items": {"type": "object", "required": ["stage", "provider", "status"]}},
+    "human_approval_required": {"type": "boolean", "default": true},
+    "updated_at": {"type": "string"}
+  }
+}
