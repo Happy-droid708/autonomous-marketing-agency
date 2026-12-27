@@ -869,7 +869,7 @@ class CharacterIdentityPersistenceTests(unittest.TestCase):
             workspace_root=self.ws,
         )
         self.assertNotIn("chatgpt_images", plan)
-        self.assertEqual(len(plan["flow_images_batch"]), 4)
+        self.assertEqual(len(plan["flow_images_batch"]), 5)
         self.assertTrue(all(item["provider"] == "google_flow" for item in plan["flow_images_batch"]))
         self.assertEqual(len(plan["videos_30s"]), 2)
         self.assertTrue(plan["all_generation_and_editing_inside_flow"])
