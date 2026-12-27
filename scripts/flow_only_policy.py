@@ -45,7 +45,7 @@ def assert_flow_only_operation(
     tool_name = str(tool or "").strip().lower()
     dest = str(destination or "").strip().lower().replace("-", "_").replace(" ", "_")
     if op in CREATIVE_OPERATIONS:
-        if dest not in {"google_flow", "flow"}:
+        if dest not in {"google_flow", "flow"} and not dest.startswith("google_flow_"):
             raise FlowOnlyViolation(
                 f"FLOW_ONLY_VIOLATION: {op} must execute inside Google Flow; "
                 f"received destination={destination!r}. No external editor/provider fallback is allowed."
