@@ -153,10 +153,35 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workspace", default=None)
     parser.add_argument("--brand-id", required=True)
     parser.add_argument("--campaign-id", required=True)
+    parser.add_argument("--event-type", choices=["QA_DEFECT", "QA_WIN", "USER_FEEDBACK", "PERFORMANCE_RESULT", "REGENERATION_RESULT", "HUMAN_DECISION"])
+    parser.add_argument("--observation", default="")
+    parser.add_argument("--evidence-ref", nargs="*", default=[])
+    parser.add_argument("--asset-id", default="")
+    parser.add_argument("--prompt-id", default="")
+    parser.add_argument("--prompt-version", type=int, default=None)
+    parser.add_argument("--outcome", default="OBSERVED")
+    parser.add_argument("--approved", action="store_true")
     args = parser.parse_args(argv)
+    recorded = None
+    if args.event_type:
+        if not args.observation or not args.evidence_ref:
+            parser.error("--event-type requires --observation and at least one --evidence-ref")
+        recorded = record_learning_event(
+            args.brand_id,
+            args.campaign_id,
+            event_type=args.event_type,
+            observation=args.observation,
+            evidence_refs=args.evidence_ref,
+            asset_id=args.asset_id,
+            prompt_id=args.prompt_id,
+            prompt_version=args.prompt_version,
+            outcome=args.outcome,
+            user_approved=args.approved,
+            workspace_root=args.workspace,
+        )
     campaign = summarize_learning(args.brand_id, args.campaign_id, workspace_root=args.workspace)
     brand = summarize_brand_learning(args.brand_id, workspace_root=args.workspace)
-    print(json.dumps({"campaign": campaign, "brand": brand}, indent=2))
+    print(json.dumps({"recorded_event": recorded, "campaign": campaign, "brand": brand}, indent=2))
     return 0
 
 
