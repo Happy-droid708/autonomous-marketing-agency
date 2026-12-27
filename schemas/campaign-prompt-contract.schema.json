@@ -6,10 +6,7 @@
   "required": [
     "brand_id",
     "campaign_id",
-    "fact_ledger",
-    "assumptions",
-    "unknowns",
-    "approval_gates",
+    "brief",
     "campaign_parent",
     "story_parent",
     "characters",
@@ -25,71 +22,6 @@
     "campaign_id": {
       "type": "string",
       "minLength": 1
-    },
-    "fact_ledger": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "field",
-          "source_type",
-          "source_ref",
-          "confidence",
-          "is_product_claim"
-        ],
-        "properties": {
-          "field": {
-            "type": "string"
-          },
-          "value": {},
-          "source_type": {
-            "enum": [
-              "user_supplied",
-              "brand_record",
-              "brand_memory",
-              "brand_theme",
-              "reference_analysis",
-              "inferred",
-              "external_source"
-            ]
-          },
-          "source_ref": {
-            "type": "string"
-          },
-          "confidence": {
-            "enum": [
-              "high",
-              "medium",
-              "low"
-            ]
-          },
-          "is_product_claim": {
-            "type": "boolean"
-          }
-        }
-      }
-    },
-    "assumptions": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": [
-          "field",
-          "reason"
-        ]
-      }
-    },
-    "unknowns": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "approval_gates": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
     },
     "campaign_parent": {
       "type": "object",
@@ -156,6 +88,83 @@
         "actual_duration_sec",
         "issues"
       ]
+    },
+    "brief": {
+      "type": "object",
+      "required": [
+        "fact_ledger",
+        "assumptions",
+        "unknowns",
+        "approval_gates"
+      ],
+      "properties": {
+        "fact_ledger": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "field",
+              "source_type",
+              "source_ref",
+              "confidence",
+              "is_product_claim"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "value": {},
+              "source_type": {
+                "enum": [
+                  "user_supplied",
+                  "brand_record",
+                  "brand_memory",
+                  "brand_theme",
+                  "reference_analysis",
+                  "inferred",
+                  "external_source"
+                ]
+              },
+              "source_ref": {
+                "type": "string"
+              },
+              "confidence": {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              },
+              "is_product_claim": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "field",
+              "reason"
+            ]
+          }
+        },
+        "unknowns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "approval_gates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
     }
   },
   "additionalProperties": true
