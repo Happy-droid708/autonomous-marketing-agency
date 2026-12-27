@@ -39,6 +39,7 @@ from task_engine.engine import (
 )
 from validation.evaluator import evaluate_brand_workspace
 from video_editor.precision_edit import build_ffmpeg_command
+from flow_only_policy import FlowOnlyViolation
 
 
 def _load(name: str, rel: str):
@@ -88,7 +89,7 @@ class ProductionUpgradeTests(unittest.TestCase):
         (bdir / "video-editing" / "raw-stock" / "clip.mp4").write_bytes(b"\x00\x00\x00\x18ftyp" + b"0" * 16)
         (bdir / "video-editing" / "motion-graphics" / "icon.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 16)
 
-        with self.assertRaises(PermissionError):
+        with self.assertRaises(FlowOnlyViolation):
             build_ffmpeg_command(
                 {
                     "project_id": "bad-ov",
@@ -99,7 +100,7 @@ class ProductionUpgradeTests(unittest.TestCase):
                 bdir,
             )
 
-        with self.assertRaises(PermissionError):
+        with self.assertRaises(FlowOnlyViolation):
             build_ffmpeg_command(
                 {
                     "project_id": "bad-out",
@@ -110,7 +111,7 @@ class ProductionUpgradeTests(unittest.TestCase):
                 bdir,
             )
 
-        with self.assertRaises(ValueError):
+        with self.assertRaises(FlowOnlyViolation):
             build_ffmpeg_command(
                 {
                     "project_id": "bad-expr",
