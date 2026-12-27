@@ -56,3 +56,18 @@ For every generated asset, record:
 - review status: GENERATED_UNREVIEWED, APPROVED_REFERENCE, REJECTED or NEEDS_REVIEW.
 
 Generation is not approval. A person/agent must inspect the actual image before it becomes canonical. Never mark an asset approved solely because the generation request completed.
+
+ 
+# SKIN, FABRIC, PRODUCT AND ENVIRONMENT REFERENCE DETAIL
+
+Reference generation must make material fidelity inspectable, not just establish a face or silhouette.
+
+For each character reference set, include:
+- neutral, consistent lighting close-up that shows natural pores, fine vellus hair, subtle tonal variation, fine lines and realistic skin highlights without beauty retouching;
+- full-body and detail views that reveal the actual garment's weave/knit, fibre texture, weight, drape, stitching, seams, hems, embroidery/print, folds and finish;
+- separate wardrobe detail crops for difficult fabrics, jewellery, footwear and accessories;
+- environment reference views showing foreground/midground/background, architecture, floor/wall/ceiling materials, prop placement, signage, practical lights, reflections and spatial depth.
+
+Avoid waxy skin, poreless smoothing, fake texture overlays, plastic/rubbery cloth, melted seams, pattern drift, generic blur, warped architecture and random text. Use approved source references when available; distinguish observed material facts from inferred visual approximations. Preserve skin tone, identity, garment cut and exact design across the reference set.
+
+Create environment and material references as reusable canonical assets, with IDs, versions, source/provenance and approval status. Inspect face, fabric, product and background crops at full resolution before marking a reference approved.
