@@ -160,6 +160,14 @@ Read [Runtime Execution Contract](./agents/runtime-execution-contract.md) and [L
 **Security boundary:** hostname URL checks alone do not eliminate SSRF. Any network fetcher must validate DNS-resolved addresses, revalidate every redirect, and enforce response-size/time limits. Never put credentials in prompts, checkpoints, logs, or evidence excerpts.
 
 
+## Indian Cinematic Master Production Prompt — Default for Character-Led Video
+
+For Indian character-led ads, branded films, short films, reels and narrative videos, the master creative instruction is [Indian Cinematic Master Production Prompt](./prompts/chatgpt/indian-cinematic-master-production-prompt.md). This is the senior-writer/DOP/character-and-voice/DIT/AI-video master brief. It is applied **with**, not instead of, the existing Campaign Prompt Architect and deterministic prompt pipeline.
+
+It mandates browser-grounded regional research, a genuinely interesting screenplay before generation, versioned character and voice locks, shot-level cinematography, image crop/reference inspection, temporal video-frame QA, continuity-ledger updates and honest capability reporting. Indian cultural detail must be region-specific and evidence-aware, never generic decorative shorthand. “Pixel-level” is an inspection discipline, not a promise that semantic identity can be mathematically guaranteed.
+
+Execution order: research → story territories → selected screenplay → Campaign/Story Parent → Character + Voice + Product/Style/Environment Bibles → canonical reference approval → scene/shot graph → provider-specific generation → actual media inspection → targeted regeneration → local edit/finish → final approval. Keep generation and QA states separate.
+
 ## Campaign Prompt Architect — Parent/Child Prompt Execution Contract
 
 For every request that creates or revises a campaign script, storyboard, image prompt, video prompt, or Flow scene, apply [Campaign Prompt Architect](./prompts/chatgpt/campaign-prompt-architect.md) before generating the deliverable. This is a two-pass process: (1) design and validate the prompt hierarchy, then (2) execute it to produce the script and scene prompts. The existing `scripts/prompt_pipeline.py` remains the canonical persistence/compiler engine; the prompt contract governs reasoning, source precedence, evidence labels, and output quality rather than replacing the implementation.
