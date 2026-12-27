@@ -28,6 +28,26 @@
         }
       }
     },
+    "prompts": {
+      "type": "array",
+      "description": "Registry of exact GPT-authored prompts submitted to downstream providers.",
+      "items": {
+        "type": "object",
+        "required": ["prompt_id", "version", "authoring_source", "destination", "prompt_text", "content_sha256", "status"],
+        "properties": {
+          "prompt_id": {"type": "string", "minLength": 1},
+          "version": {"type": "integer", "minimum": 1},
+          "authoring_source": {"type": "string", "const": "GPT"},
+          "destination": {"type": "string", "minLength": 1},
+          "prompt_text": {"type": "string", "minLength": 1},
+          "content_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "source_parent_versions": {"type": "object"},
+          "reference_asset_ids": {"type": "array", "items": {"type": "string"}},
+          "status": {"type": "string", "enum": ["DRAFT", "APPROVED", "SUBMITTED", "REJECTED", "SUPERSEDED"]},
+          "provider_run_id": {"type": "string"}
+        }
+      }
+    },
     "scene_reviews": {
       "type": "array",
       "items": {
