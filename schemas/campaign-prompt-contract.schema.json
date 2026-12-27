@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://antigravity.local/schemas/autonomous-marketing-agency/campaign-prompt-contract.schema.json",
+  "title": "CampaignPromptContract",
+  "type": "object",
+  "required": [
+    "brand_id",
+    "campaign_id",
+    "fact_ledger",
+    "assumptions",
+    "unknowns",
+    "approval_gates",
+    "campaign_parent",
+    "story_parent",
+    "characters",
+    "products",
+    "scenes",
+    "dependency_map"
+  ],
+  "properties": {
+    "brand_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "campaign_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fact_ledger": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "field",
+          "source_type",
+          "source_ref",
+          "confidence",
+          "is_product_claim"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "value": {},
+          "source_type": {
+            "enum": [
+              "user_supplied",
+              "brand_record",
+              "brand_memory",
+              "brand_theme",
+              "reference_analysis",
+              "inferred",
+              "external_source"
+            ]
+          },
+          "source_ref": {
+            "type": "string"
+          },
+          "confidence": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "is_product_claim": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "field",
+          "reason"
+        ]
+      }
+    },
+    "unknowns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "approval_gates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "campaign_parent": {
+      "type": "object",
+      "required": [
+        "version",
+        "claim_policy",
+        "evidence_constraints",
+        "product_identity_source"
+      ]
+    },
+    "story_parent": {
+      "type": "object",
+      "required": [
+        "version",
+        "story_concept",
+        "resolution",
+        "product_integration"
+      ]
+    },
+    "characters": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "products": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "reference_status",
+          "visual_descriptor_provenance"
+        ]
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "scene_id",
+          "duration_sec",
+          "inherited_from",
+          "compiled_flow_prompt"
+        ]
+      }
+    },
+    "dependency_map": {
+      "type": "object",
+      "required": [
+        "nodes",
+        "edges",
+        "parent_field_impact"
+      ]
+    },
+    "contract_validation": {
+      "type": "object",
+      "required": [
+        "passed",
+        "scope",
+        "scene_count",
+        "expected_duration_sec",
+        "actual_duration_sec",
+        "issues"
+      ]
+    }
+  },
+  "additionalProperties": true
+}
