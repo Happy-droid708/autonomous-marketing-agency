@@ -123,6 +123,36 @@ def _previous_campaign_metrics(brand_dir: Path, exclude_campaign_id: str) -> lis
     return prev
 
 
+
+def _record_feedback_learning_events(
+    brand_id: str,
+    campaign_id: str,
+    feedback_path: str | Path,
+    *,
+    user_feedback: list[str] | None,
+    approved_versions: list[str] | None,
+    workspace_root: str | Path,
+) -> list[dict[str, Any]]:
+    """Persist user feedback and human-approved versions as evidence-backed learning events."""
+    from flow_learning_loop import record_learning_event
+    evidence = [str(feedback_path)]
+    events: list[dict[str, Any]] = []
+    for note in user_feedback or []:
+        events.append(record_learning_event(
+            brand_id, campaign_id, event_type="USER_FEEDBACK",
+            observation=str(note), evidence_refs=evidence, workspace_root=workspace_root
+        ))
+    for version in approved_versions or []:
+        events.append(record_learning_event(
+            brand_id, campaign_id, event_type="HUMAN_DECISION",
+            observation=f"Human approved creative/prompt version: {version}",
+            evidence_refs=evidence, outcome="APPROVED", user_approved=True,
+            workspace_root=workspace_root
+        ))
+    return events
+
+
+
 def analyze_and_record_performance(
     brand_id: str,
     campaign_id: str,
@@ -162,11 +192,16 @@ def analyze_and_record_performance(
             user_feedback=user_feedback,
             workspace_root=root,
         )
+        feedback_events = _record_feedback_learning_events(
+            norm_brand, campaign_id, fb_path,
+            user_feedback=user_feedback, approved_versions=approved_versions, workspace_root=root
+        )
         return {
             "campaign_id": campaign_id,
             "brand_id": norm_brand,
             "performance_data_supplied": False,
             "feedback_path": str(fb_path),
+            "flow_learning_events": feedback_events,
             "memory_updated": False,
             "recommendations": ["No metrics supplied — empirical learning skipped to prevent fabrication."],
         }
@@ -229,6 +264,27 @@ def analyze_and_record_performance(
         workspace_root=root,
     )
 
+    flow_learning_event = None
+    try:
+        from flow_learning_loop import record_learning_event
+        flow_learning_event = record_learning_event(
+            norm_brand,
+            campaign_id,
+            event_type="PERFORMANCE_RESULT",
+            observation=f"Verified campaign performance metrics imported for objective '{objective}'.",
+            evidence_refs=[str(fb_path)],
+            outcome="OBSERVED",
+            metrics=metrics,
+            workspace_root=root,
+        )
+    except Exception as exc:
+        flow_learning_event = {"recorded": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    feedback_events = _record_feedback_learning_events(
+        norm_brand, campaign_id, fb_path,
+        user_feedback=user_feedback, approved_versions=approved_versions, workspace_root=root
+    )
+
     memory_updated = False
     if update_memory and recommendations:
         wm = _load_wm()
@@ -260,6 +316,8 @@ def analyze_and_record_performance(
         "comparisons": comparisons,
         "recommendations": recommendations,
         "feedback_path": str(fb_path),
+        "flow_learning_event": flow_learning_event,
+        "flow_feedback_events": feedback_events,
         "memory_updated": memory_updated,
     }
 

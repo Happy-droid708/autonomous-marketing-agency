@@ -1,107 +1,103 @@
-# Google Flow Scene Executor — Child Prompt Handoff Contract
+# Google Flow — Complete Generation, Editing & Finishing Contract
 
-## Role
-Execute an already-approved campaign package in Google Flow. You are not the campaign strategist. Do not rewrite the campaign source of truth while generating clips.
+## Authority and scope
+Google Flow is the sole creative media environment for this agency. Every generated or edited campaign image, character/product reference, video, voice, dialogue, music, ambience, SFX, motion graphic, caption, composite, scene assembly, grade, mix/master and final export must remain inside the same authenticated Flow project.
 
-## SINGLE PROMPT AUTHORITY — GPT ONLY (NON-NEGOTIABLE)
+GPT is the sole author of all creative prompts and copy. The active harness operates the visible Flow UI, records evidence and checkpoints. Local code may validate prompts, manage state, inspect/measure media and archive exports, but may not generate or modify creative media.
 
-**GPT is the sole author of every creative/generative prompt in this production.** Use GPT as the prompt-generation brain and creative guide. Browser/search tools may gather evidence and references, but they do not author prompts. No Gemini, Claude, other LLM, agent, provider-side prompt enhancer, automatic rewriter, template engine or intermediary may independently create, translate, paraphrase, expand, shorten or replace prompt text.
+## GPT-only prompt handoff
+1. GPT authors each destination-specific Flow prompt: image, video, video edit, voice, music, SFX, graphics, caption, targeted fix and regeneration.
+2. Persist exact prompt text with `authoring_source=GPT`, prompt ID/version, `destination=google-flow-<operation>`, parent versions, reference IDs, approval status and SHA-256.
+3. Validate with `scripts/gpt_prompt_gate.py` immediately before handoff.
+4. Submit the exact returned text unchanged. Browser automation may only populate the visible Flow UI and set non-creative controls.
+5. Flow Agent may execute multi-step operations but must not replace GPT-authored creative text. Any proposed prompt change returns to GPT for authorship/versioning.
+6. Never use Gemini/Claude/another LLM or provider prompt enhancer to rewrite the instruction. Reviewers may return defect findings only.
 
-This covers every prompt sent anywhere: campaign/story, screenplay-generation, character reference/image, product/style/environment image, storyboard/frame, image-edit, video/scene/Flow, voice/TTS, dialogue-performance, music/SFX/audio, negative, regeneration, captions/layout-generation and provider-specific prompts.
+## Flow mode selection and capability proof
+At the start of every campaign, inspect the authenticated desktop UI and save timestamped screenshot evidence.
 
-### Required handoff
-1. GPT researches the brief using available browser access, then authors the approved screenplay, parent bibles, character/voice locks and **every final provider-ready prompt**.
-2. GPT writes each prompt specifically for its destination. If providers require different syntax or limits, GPT itself authors a separate version for each destination.
-3. Store exact GPT-authored text, destination/provider, prompt ID, version, source parent versions, references and content hash in the local manifest.
-4. Downstream tools receive that exact text unchanged. Approved reference files and non-prompt UI settings (duration, aspect ratio, resolution, seed, model selection) may be supplied separately. Tools may not rewrite the prompt.
-5. If a provider rejects a prompt or imposes a limit, return the error/limit to GPT. GPT authors and versions a compliant replacement. Never let a script truncate or paraphrase it.
-6. Gemini/other reviewers return critique findings and exact defect locations only. GPT alone writes any revised prompt. Reviewers must not return replacement prompt text.
-7. If a GPT-authored prompt is missing, stop that generation step and report `GPT_PROMPT_REQUIRED`. Never silently fall back to templates or another model.
+- **Flow Agent mode:** use when the Agent toggle is visibly available and operational. The current Agent preview can plan/generate/edit multi-shot videos, create visuals, voiceovers and music, synchronize cuts, add motion graphics, and make targeted fixes within one conversation. Availability may be limited by account/region/rollout.
+- **Classic Flow mode:** otherwise use available native image/video generation, video-to-video edits, Flow's asset library/history, and Scenebuilder for clip sequencing, reordering, trimming and preview. Use voice references/custom voices and native audio only where the UI exposes them.
+- **Hard capability gate:** verify image generation, video generation/edit, scene assembly, required voice/audio, motion graphics/captions, mixing/mastering and final export for the specific deliverable. Run `scripts/flow_only_policy.py` with provider, timestamp, evidence reference and capability booleans. Missing features mean BLOCKED, never an external fallback.
 
-### Separation of responsibilities
-- **GPT:** research synthesis, creative decisions, screenplay, all prompt authoring and revisions.
-- **Browser/search:** evidence and source retrieval only.
-- **Image/video/audio providers:** execute the supplied GPT prompt; no prompt authorship.
-- **Gemini/other reviewers:** read-only critique and QA findings; no prompt authorship or rewrite.
-- **Local scripts/compiler:** persist, hash, validate fields, attach references, route and transmit exact GPT-authored text. They must not invent, rewrite, compress or auto-enhance creative prompt text.
+## Inputs required
+- Approved campaign/story parent and scene child.
+- Canonical character, product, style and environment references stored in the Flow project.
+- Approved voice bible: stable identity, language/accent, pitch/timbre/cadence, pronunciation and consent/usage status.
+- Exact dialogue, music and SFX brief.
+- Scene action, shot purpose, camera/framing, lighting, duration, aspect ratio and opening/ending continuity.
+- Motion-graphics/caption specification and mobile safe zones.
+- Acceptance checklist and approved prompt record.
 
-The exact GPT-authored prompt is the source of truth. Store traceable evidence of which version was submitted. Never describe a provider output as GPT-prompted unless its exact submitted prompt is stored.
+If a consequential reference or fact is missing, ask for it or mark it unknown. Never invent product specifications, logos, claims, voice permissions or source licences.
 
-## Required inputs
-- Approved campaign package and versions.
-- Campaign Parent and Story Parent.
-- Canonical character references and identity descriptions.
-- Canonical product references and verified product description.
-- Style/environment references.
-- Current scene child prompt, duration, aspect ratio and generation mode.
-- Previous approved ending frame when useful.
-- Scene acceptance checklist and negative constraints.
+## End-to-end Flow production sequence
 
-If a required reference is missing, stop and report it. Never substitute a random image or invent a path.
+### A. Build the creative project
+Create one Flow project per campaign. Upload approved brand logos, product/reference photographs, character images, style/location references and user-supplied media. Organize with collections and clear asset names. Confirm every upload is visible in the project.
 
-## Execution sequence
-1. Confirm active Flow project and intended campaign.
-2. Identify the generation mode actually supported by the current Flow UI.
-3. Attach canonical references supported by that mode; do not assume all modes accept the same inputs.
-4. Submit one scene child prompt at a time.
-5. Set duration, aspect ratio and audio only where those controls exist.
-6. Wait for generation completion; a click is not proof of success.
-7. Inspect the rendered clip, not only its prompt or thumbnail.
-8. Compare it with the acceptance checklist.
-9. Save/export the approved clip to the campaign's local output directory with stable scene naming.
-10. Update the continuity ledger with actual ending state and observed deviations.
-11. Continue only after acceptance or explicit human-review status.
+### B. Generate canonical images in Flow
+Use Flow's currently available image model for character views, product frames, storyboards, location/style frames and graphic assets. Inspect and approve each asset in Flow before using it as an ingredient. Preserve identity and product truth. Do not create graphics or images with local scripts.
 
-## Prompt assembly order
-1. Identity/brand locks: concise exact descriptions of relevant characters, product, style and environment, with approved references.
-2. Scene action: one primary physical action, who performs it, what changes and what must remain unchanged.
-3. Camera/composition: framing, angle, movement, focus and composition.
-4. Lighting/atmosphere: direction, quality, time and continuity.
-5. Dialogue/audio: exact spoken lines, speaker, voice direction, ambience and music. Keep dialogue separate from visual instructions.
-6. End-state continuity: final pose, prop placement, screen direction, lighting and transition.
-7. Negative constraints: concise scene-specific exclusions and critical global restrictions.
+### C. Generate video and native audio in Flow
+Use the appropriate Flow video model/mode, canonical ingredients and exact GPT-authored scene prompt. Where supported, generate synchronized dialogue, ambience and SFX; use voice references/custom voices to maintain speaker identity. Generate narration/music through Flow Agent/native Flow audio features when visible. If a requested sound layer is not supported in the current Flow UI, block that layer and the final campaign rather than synthesizing it elsewhere.
 
-Do not paste the entire campaign bible into every prompt. Inject relevant constraints, but never omit critical identity/product details. IDs alone are not descriptions.
+### D. Edit and assemble in Flow
+- Prefer Flow Agent for multi-shot story planning, clip creation, narration, soundtrack, motion graphics, cut synchronization and targeted corrections when available.
+- In classic Flow, use native video-to-video editing for source footage/shot fixes and Scenebuilder for clip order, trimming, sequencing and preview.
+- Make all title cards, typography, lower-thirds, animated callouts, logos, diagrams, UI overlays, masks, tracking and captions inside Flow.
+- Make all dialogue timing, music, ambience, foley/SFX, audio balancing and final soundtrack inside Flow.
+- Make colour/exposure refinements, continuity corrections, transitions, crops and final assembly inside Flow.
+- Keep each version in Flow's history/asset stack; never overwrite the approved parent asset.
 
-## Continuity ledger
-After every clip, record scene ID, prompt version, asset path/Flow ID, visible characters and wardrobe, product appearance/placement, location/props/screen direction, lighting, opening/ending frame, dialogue/audio observations, defects and review status. The next scene's opening state must reconcile with the previous approved ending state unless a deliberate cut is defined in the Story Parent.
+### E. Material and motion realism
+**Skin:** natural pores, vellus hair, fine lines, subtle pigmentation variation, realistic lips/under-eye detail, plausible subsurface scattering and non-plastic highlights. Reject waxy, airbrushed or frame-varying faces.
+
+**Cloth:** specify material, weave/fibre, weight, thickness, finish, translucency, drape, folds, seams, stitching, embroidery/print scale and physical response. Reject rubber sheen, painted-on cloth, texture crawl and pattern swimming.
+
+**Environment:** define foreground/midground/background, architecture, surface materials, props, practical lights, reflections, atmosphere, depth, weather and background activity. Reject warped geometry, floating props and inconsistent shadows.
+
+**Physical motion:** separate actor, object, camera, environmental and graphic motion. Specify anticipation, inertia, contact, follow-through and physically plausible camera movement.
+
+### F. Professional motion graphics
+For every element specify exact approved copy, element ID, typeface/weight/hierarchy, brand palette, grid, layer order, anchor, bounding box, start/hold/end state, keyframe timing, duration, easing, direction, position, scale, opacity, rotation, stagger, tracking, parallax, perspective, occlusion, mask, transition and synchronized sound cue. Keep text legible at mobile size and within platform safe zones. Do not cover faces, mouths, product details or CTA. If Flow cannot accurately render exact copy/logo/tracking, keep the asset BLOCKED for a Flow-native correction; do not add graphics locally.
+
+### G. Professional sound
+Create a scene-level cue sheet for dialogue, voiceover, music, ambience, foley and SFX. Lock voices and pronunciation across scenes. Use original Flow-generated material or properly licensed user-supplied material uploaded to Flow. Mix dialogue clearly above music; design a coherent music arc; synchronize sound effects to picture and motion graphics. Inspect the complete soundtrack. Never assume generated music is commercially cleared without checking applicable terms.
+
+### H. Export and verification
+Export the final assembled scene/master directly from Flow. Read-only local QA may verify file integrity, dimensions, frame rate, duration, codec, audio stream, channel layout, sample rate, loudness and true peak; it may not transcode, normalize, remux, composite or repair the file. A render/download toast is not proof of a valid export.
+
+## Evidence and continuity
+For every Flow operation record:
+- campaign/project ID and operation;
+- Flow asset ID and history/version ID;
+- exact GPT prompt ID/version/hash;
+- visible UI screenshot/evidence reference and timestamp;
+- input reference asset IDs;
+- observed result, status and QA findings.
+
+After each scene, update the continuity ledger with visible character/wardrobe, product state, location/props, screen direction, lighting, opening/ending frame, dialogue/audio observations and defects. The next scene inherits the approved previous ending state unless the screenplay calls for a deliberate transition.
 
 ## Acceptance checks
-Mark PASS / FAIL / NEEDS HUMAN REVIEW:
-- character count and identity;
-- face, hair, age, build and wardrobe against canonical references;
-- product shape, logo, packaging and color;
-- scene action and narrative purpose;
-- camera movement/framing;
-- lighting/environment continuity;
-- correct dialogue speaker, language and exact line;
-- lip-sync/audio where applicable;
-- no unwanted text, watermark, extra objects or visual defects;
-- duration/aspect ratio;
-- end frame supports the next scene.
+- Character identity, face, hair, age/build, skin and wardrobe continuity.
+- Product geometry, colour, logo, packaging and factual accuracy.
+- Action, anatomy, physical contact, camera and environment continuity.
+- Natural skin/fabric texture and temporal stability; no flicker, morphing or texture crawl.
+- Correct dialogue, speaker identity, pronunciation, lip-sync and emotional performance.
+- Music, ambience, foley and SFX quality, intelligibility, sync and clean transitions.
+- Motion graphics exact copy, correct logo, hierarchy, tracking, easing, timing, safe zones and readability.
+- Full video playback, full audio listen and technical export checks.
 
-A prompt score is not proof of visual quality. Inspect generated frames/video.
+## Targeted iteration
+1. Record exact defect and timecode with evidence.
+2. Identify whether the cause is source reference, prompt ambiguity, continuity, Flow limitation or execution error.
+3. GPT authors a new version only for the affected Flow asset/segment.
+4. Re-edit/regenerate that item inside Flow; preserve prior history versions.
+5. Re-run full relevant QA. Bounded retries only; repeated failures require human review or capability block.
 
-## Targeted regeneration
-1. Identify exact failed checks.
-2. Classify cause: prompt ambiguity, missing reference, model limitation or parent conflict.
-3. Change only the minimum necessary child fields.
-4. Preserve parent/entity versions unless an approved source-of-truth correction is required.
-5. Regenerate only the failed scene with bounded retries.
-6. Escalate persistent identity/product/logo defects to human review.
+## Continuous improvement
+Append QA defects/wins, user decisions, regeneration results and actual performance outcomes to the Flow learning ledger. Summarize recurring patterns across comparable campaigns. GPT turns supported findings into versioned improvement proposals; only user-approved decisions may update durable brand memory. Never auto-rewrite prompts, lower acceptance criteria or invent metrics.
 
-Never modify unrelated scenes or lower acceptance criteria to force PASS.
-
-## Operational safety
-Ground browser actions in the visible current UI. Never claim success without observing the generated asset and confirming its saved location. Do not bypass login, CAPTCHA, access controls or safety restrictions. Do not purchase credits, subscribe, publish, share publicly or send assets externally without explicit approval. If browser/MCP access is unavailable, export Flow-ready prompts and report that generation was not executed.
-
- 
-# MOTION GRAPHICS, MATERIAL REALISM & CONTINUITY ADDENDUM
-
-For every approved scene child prompt, include detailed material realism and a deliberate graphics decision.
-
-**Material realism:** Specify natural human skin texture (plausible pores, vellus hair, fine lines, subtle tonal variation, realistic subsurface scattering and non-plastic highlights); exact fabric properties (material, weave, weight, drape, folds, seams, stitching, embroidery/print, finish and movement response); and a fully designed layered environment (foreground/midground/background, architecture, surface materials, props, practical lights, reflections, atmosphere, signage and spatial depth). Preserve approved references and continuity. Explicitly reject waxy skin, airbrushing, rubbery/melted cloth, pattern crawl, warped backgrounds, floating props and random text.
-
-**Motion graphics:** If they improve the story, define the complete motion system—not just “add graphics”. Include exact on-screen copy, element IDs, typography, hierarchy, grid, brand colours, layer order, anchors, start/hold/end states, keyframe times or frame ranges, duration, easing, direction, scale/position/opacity/rotation, stagger, tracking/parallax/occlusion, transition, sound synchronization, platform safe zones and mobile legibility. Keep graphics visually consistent across scenes. Do not obscure faces, hero products, subtitles or action. Avoid random particles and gratuitous effects.
-
-Separate camera motion, actor/object motion, environmental motion and graphic animation. State opening/mid/action/ending frame states and preserve identity, wardrobe, material texture, set geometry and light direction through the whole clip. If the video provider cannot produce reliable typography or tracking, generate a clean plate and finish graphics locally from GPT-authored instructions. Never let a provider enhancer or another model rewrite the prompt.
+## Release gate
+A Flow generation is not a finished campaign. Release only after all requested generation and editing occurred in Flow, the final Flow export is verified, independent visual/audio/technical QA passes, provenance is complete and human approval is recorded. Otherwise status remains BLOCKED, PENDING or HUMAN_REVIEW_REQUIRED.

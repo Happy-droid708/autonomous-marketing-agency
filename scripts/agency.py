@@ -364,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ctx.add_argument("--brand-id", required=True)
     p_ctx.add_argument("--campaign-id", required=True)
     p_ctx.add_argument("--scene-id", required=True)
-    p_ctx.add_argument("--provider", default="google_flow")
+    p_ctx.add_argument("--provider", choices=["google_flow"], default="google_flow")
     p_ctx.add_argument("--prev-scene", default=None)
 
     p_sid = sub.add_parser("validate-scene-identity", help="Validate generated frames against canonical character references")
@@ -677,7 +677,7 @@ def main(argv: list[str] | None = None) -> int:
                     "next_scene_starting_conditions": sdef.get("starting_conditions") or sdef.get("ending_state") or "",
                     "ending_frame_path": str(args.frames[-1]),
                     "approved_identity_references": scene_rec["inherited"]["identity_reference_assets"],
-                    "generation_metadata": {"provider": "external_cli", "attempts": 1, "last_qc_confidence": res["overall_confidence"], "failed_attributes": res["failed_attributes"], "updated_at": _now()},
+                    "generation_metadata": {"provider": "google_flow", "attempts": 1, "last_qc_confidence": res["overall_confidence"], "failed_attributes": res["failed_attributes"], "updated_at": _now()},
                 },
                 workspace_root=args.workspace,
             )

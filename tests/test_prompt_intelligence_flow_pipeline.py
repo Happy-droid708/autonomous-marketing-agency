@@ -117,7 +117,7 @@ class PromptIntelligenceFlowPipelineTests(unittest.TestCase):
             "## E. Visual Style Bible",
             "## F. Complete Storyline",
             "## G. Scene-by-Scene Script",
-            "## H. Flow-Ready Scene Prompts",
+            "## H. Compiler Drafts — GPT Authoring Required Before Provider Submission",
             "## I. Voice and Dialogue Script",
             "## J. Continuity Checklist",
             "## K. Negative Prompt Library",

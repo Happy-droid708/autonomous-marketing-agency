@@ -34,7 +34,6 @@ te = _load("task_engine", "task_engine/engine.py")
 import agency
 import campaign_studio
 import qa_engine
-from edit_kit.audio_engine import generate_sfx_and_music
 from edit_kit.project_builder import validate_motion_ledger
 from edit_kit.theme_engine import contrast_ratio, extract_brand_theme
 from edit_kit.video_ref_analyzer import analyze_all_brand_video_references
@@ -119,7 +118,7 @@ class EditKitCampaignAndRefsTests(unittest.TestCase):
         self.assertEqual(dna["video_count"], 1)
         self.assertIn(dna["primary_recommended_style"], ("saas", "motion-explainer", "creator-explainer", "bold-impact"))
 
-    def test_03_campaign_studio_storyboard_motionkit_sfx_and_qa(self) -> None:
+    def test_03_campaign_studio_creates_flow_only_plan_and_qa(self) -> None:
         wm.create_brand("Aura Tech", "AI Productivity SaaS", website_url="https://auratech.ai", workspace_root=self.ws)
         self._create_sample_logo("aura-tech")
         camp = wm.create_campaign("aura-tech", "Q4 Launch", "conversion", "full-campaign", workspace_root=self.ws)
@@ -140,22 +139,21 @@ class EditKitCampaignAndRefsTests(unittest.TestCase):
         )
         self.assertTrue(Path(kit["storyboard"]["storyboard_md"]).exists())
         self.assertTrue(Path(kit["storyboard"]["storyboard_html"]).exists())
-        self.assertTrue(Path(kit["motionkit_project"]["index_html"]).exists())
-        self.assertTrue(Path(kit["motionkit_project"]["project_dir"], "motionkit.js").exists())
-        self.assertTrue(Path(kit["motionkit_project"]["project_dir"], "creatorfx.js").exists())
-        self.assertTrue(Path(kit["audio_generation"]["sfx_path"]).exists())
-        self.assertTrue(Path(kit["audio_generation"]["music_path"]).exists())
+        self.assertEqual(kit["status"], "PENDING_FLOW_UI_CAPABILITY_DISCOVERY")
+        self.assertFalse(kit["local_media_generation_performed"])
+        self.assertFalse(kit["local_media_editing_performed"])
+        self.assertEqual(kit["flow_execution_plan"]["creative_provider"], "google_flow")
+        self.assertTrue(all(task["provider"] == "google_flow" for task in kit["flow_execution_plan"]["tasks"]))
+        self.assertTrue(all(task["status"] == "BLOCKED_UNTIL_CAPABILITY_DISCOVERY" for task in kit["flow_execution_plan"]["tasks"]))
+        self.assertTrue(Path(kit["flow_execution_plan_path"]).exists())
 
-        # Verify SFX transients are placed within 1 frame (33.3 ms) of target cues
-        sync_rep = json.loads(Path(kit["audio_generation"]["cues_report_path"]).read_text(encoding="utf-8"))
-        for item in sync_rep["cues"]:
-            self.assertLessEqual(abs(item["offset_ms"]), 33.3)
+        batch = campaign_studio.build_creative_batch_plan("aura-tech", cid, workspace_root=self.ws)
+        self.assertTrue(batch["all_generation_and_editing_inside_flow"])
+        self.assertNotIn("chatgpt_images", batch)
+        self.assertTrue(all(item["provider"] == "google_flow" for item in batch["flow_images_batch"]))
+        self.assertTrue(all(item["provider"] == "google_flow" for item in batch["videos_30s"]))
 
-        with wave.open(kit["audio_generation"]["sfx_path"], "rb") as wf:
-            self.assertEqual(wf.getframerate(), 48000)
-            self.assertGreater(wf.getnframes(), 48000)
-
-        # Verify Motion Doctrine Seam Gate validation catches mirrored vectors and QA blocks it
+        # Verify Motion Doctrine ledger analysis catches mirrored vectors; this is planning QA only.
         bad_ledger = {
             "seams": [
                 {

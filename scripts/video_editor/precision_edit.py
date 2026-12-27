@@ -18,6 +18,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from agency_core import find_binary, resolve_brand_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic, write_text_atomic
 from security.sanitizer import resolve_safe_path
+from flow_only_policy import FlowOnlyViolation, assert_flow_only_operation
 
 
 def find_ffmpeg_binary(name: str = "ffmpeg") -> str | None:
@@ -91,7 +92,8 @@ def write_captions(
     outline_hex: str = "#0B1026",
     workspace_root: str | Path | None = None,
 ) -> tuple[Path, Path]:
-    """Generate both .srt and safe-zone-aligned .ass captions inside brands/<brand_id>/video-editing/captions/."""
+    """Legacy local caption renderer is disabled; captions must be created in Flow."""
+    assert_flow_only_operation("create_captions", destination="local_harness", tool="local_caption_renderer")
     if platform not in PLATFORM_PRESETS:
         raise ValueError(f"Unsupported platform {platform!r}; choose from {sorted(PLATFORM_PRESETS)}")
     preset = PLATFORM_PRESETS[platform]
@@ -142,7 +144,8 @@ def generate_motion_icon(
     size: int = 256,
     workspace_root: str | Path | None = None,
 ) -> Path:
-    """Render a crisp transparent PNG motion-graphic icon overlay using Pillow."""
+    """Legacy local graphic generation is disabled; create graphics inside Flow."""
+    assert_flow_only_operation("create_motion_graphics", destination="local_harness", tool="pillow_generator")
     from PIL import Image, ImageDraw
 
     root = resolve_workspace(workspace_root)
@@ -251,7 +254,8 @@ def _resolve_media_path(brand_dir: Path, ve_dir: Path, rel_path: str) -> Path:
 
 
 def build_ffmpeg_command(plan: dict[str, Any], brand_dir: Path) -> list[str]:
-    """Compile a precision FFmpeg CLI command for stock concatenation, overlays, audio ducking, and captions."""
+    """Legacy FFmpeg renderer is disabled; all editing and rendering must occur inside Flow."""
+    assert_flow_only_operation("render_final", destination="local_harness", tool="ffmpeg")
     platform = plan.get("platform", "instagram-reels")
     if platform not in PLATFORM_PRESETS:
         raise ValueError(f"Unsupported platform {platform!r}; choose from {sorted(PLATFORM_PRESETS)}")

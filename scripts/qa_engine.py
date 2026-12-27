@@ -439,6 +439,39 @@ def run_independent_qa(
         "reviewed_at": utc_now_iso(),
     }
 
+    # Automatically append evidence-backed QA outcomes to the campaign learning ledger.
+    # This records observations only; GPT authors prompt revisions and humans approve durable memory.
+    learning_capture: dict[str, Any] = {"recorded": 0, "errors": []}
+    try:
+        from flow_learning_loop import record_learning_event
+        evidence_refs = [f"qa-report:{report_id}"] + list(resolved_assets)
+        for finding in findings:
+            record_learning_event(
+                norm_brand,
+                campaign_id,
+                event_type="QA_DEFECT",
+                observation=f"[{finding.get('severity')}] {finding.get('dimension')}: {finding.get('issue')}",
+                evidence_refs=evidence_refs,
+                asset_id=resolved_assets[0] if resolved_assets else "",
+                workspace_root=root,
+            )
+            learning_capture["recorded"] += 1
+        if publication_ready:
+            record_learning_event(
+                norm_brand,
+                campaign_id,
+                event_type="QA_WIN",
+                observation="Independent campaign QA passed all evaluated release checks.",
+                evidence_refs=evidence_refs,
+                asset_id=resolved_assets[0] if resolved_assets else "",
+                outcome="PASS",
+                workspace_root=root,
+            )
+            learning_capture["recorded"] += 1
+    except Exception as exc:
+        learning_capture["errors"].append(f"{type(exc).__name__}: {exc}")
+    report["learning_capture"] = learning_capture
+
     report_path = None
     if save_report:
         ro = _load_mod("research_ops", "research-utils/research_ops.py")

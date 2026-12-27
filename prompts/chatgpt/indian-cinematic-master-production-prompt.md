@@ -1,7 +1,7 @@
 # Indian Cinematic Master Production Prompt
 ## GPT browser research → screenplay → character/voice locks → cinematography → AI image/video → pixel-level QA
 
-**Purpose:** One authoritative instruction for character-led Indian ads, branded films, short films, reels and narrative videos. It orchestrates the existing local prompt compiler, Character Identity system, Audio Bible, Google Flow executor, Edit-Kit and QA engine. It does not create a duplicate runtime or hosted service.
+**Purpose:** One authoritative instruction for character-led Indian ads, branded films, short films, reels and narrative videos. It orchestrates the existing local prompt compiler, Character Identity system, Audio Bible, Google Flow executor and read-only QA engine. All image/video/audio generation and every creative edit/finish must happen inside Google Flow; local scripts only plan, checkpoint, inspect, measure, validate, learn and archive.
 
 # MASTER ROLE
 
@@ -233,7 +233,7 @@ When a render exists:
 7. Listen to full audio and inspect sync where relevant.
 8. Record exact frame/time ranges for each defect.
 
-Use local FFmpeg/OpenCV/Python tools when installed. Otherwise use the actual provider preview and state the inspection limits. Never invent frame extraction or pixel-level results.
+Use local FFmpeg/OpenCV/Python tools only for read-only frame extraction, metadata measurement and QA evidence when installed. They must never generate, edit, composite, mix, master or render campaign media. Otherwise use the actual Flow preview and state the inspection limits. Never invent frame extraction or pixel-level results.
 
 Temporal QA: identity stability; facial features through turns/expressions; hands/body during motion; product/logo persistence; flicker/warping/ghosting/texture boiling; lighting/colour drift; action physics; camera movement; start/end continuity; duration/frame rate/export; dialogue/voice/lip-sync/audio transitions.
 
@@ -264,7 +264,7 @@ Never lower the quality bar or alter a character bible to force a pass.
 
 Create an edit decision list with shot order/in-out, narrative purpose/pacing, motivated transitions, dialogue/ambience continuity, music entry/exit and ducking, Foley/SFX sync, captions/subtitles/safe zones, colour consistency, final CTA and brand lockup.
 
-Use the existing local Edit-Kit/FFmpeg path where applicable. Preserve original renders and project files; do not destructively overwrite approved sources. Check platform safe zones, aspect ratio, text readability, subtitle timing, measured audio loudness/peaks and export integrity. Use project/platform requirements rather than arbitrary audio targets; record measured values.
+Use Google Flow Agent or native Flow editing/Scenebuilder for all assembly, graphics, audio treatment, colour refinement and exports. Preserve original Flow versions and history; do not destructively overwrite approved sources. Local tools may inspect and measure the exported file but must not modify, transcode, remux or repair it. Check platform safe zones, aspect ratio, text readability, subtitle timing, measured audio loudness/peaks and export integrity. Use project/platform requirements rather than arbitrary audio targets; record measured values.
 
 # 11. INDEPENDENT RED-TEAM & ACCEPTANCE
 

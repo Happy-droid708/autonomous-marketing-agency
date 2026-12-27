@@ -1,4 +1,4 @@
-"""Edit-Kit x Autonomous Marketing Agency Campaign Studio: style routing, themed storyboards, MotionKit scaffolds & audio."""
+"""Flow-native campaign studio: strategy, storyboards and Flow execution manifests."""
 
 from __future__ import annotations
 
@@ -14,8 +14,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 from agency_core import read_json, resolve_brand_dir, resolve_campaign_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic, write_text_atomic
 from character_identity import GenerationOrderError, MODEL_PRESERVATION_DISCLAIMER, load_character_bible
-from edit_kit.audio_engine import generate_sfx_and_music, mix_audio_tracks
-from edit_kit.project_builder import scaffold_motionkit_project, validate_motion_ledger
+from edit_kit.project_builder import validate_motion_ledger
 from edit_kit.theme_engine import extract_brand_theme
 from edit_kit.video_ref_analyzer import EDIT_KIT_STYLE_CATALOG
 
@@ -26,14 +25,15 @@ def _clean_onscreen_text(text: str) -> str:
 
 
 CREATIVE_BATCH_QUOTA: dict[str, Any] = {
-    "chatgpt_images": {"min_count": 3, "max_count": 5, "default_count": 4},
-    "flow_images": {"count": 5, "batch_parallel": True},
+    "flow_images": {"min_count": 3, "max_count": 5, "default_count": 5, "provider": "google_flow"},
     "flow_30s_videos": {
         "count": 2,
         "duration_sec": 30.0,
+        "provider": "google_flow",
         "distinct_hooks_required": True,
         "shared_character_lock": True,
     },
+    "voice_music_sfx_motion_graphics_and_final_edit": {"provider": "google_flow", "required": True},
 }
 
 
@@ -73,7 +73,7 @@ def recommend_campaign_blueprint(
             "angle_name": "Pattern-Interrupt Contrast Hook",
             "hook_3_words": _clean_onscreen_text("Stop Guessing Today"),
             "format": "9:16 Reels / Shorts (30s two-act)",
-            "production_track": "HyperFrames + MotionKit OR Google Flow 30s + Edit-Kit Finish",
+            "production_track": "Google Flow Agent multi-shot production and native finishing",
             "motion_route": "Staged reveals + Cut-the-curve LEFT",
         },
         {
@@ -81,7 +81,7 @@ def recommend_campaign_blueprint(
             "angle_name": "Verified Proof & Product Walkthrough",
             "hook_3_words": _clean_onscreen_text("See Real Proof"),
             "format": "4:5 Meta Feed + 16:9 YouTube Explainer",
-            "production_track": "SaaS / CreatorFX Glass UI + Real Asset Precision Edit",
+            "production_track": "Google Flow native video editing, motion graphics and Scenebuilder",
             "motion_route": "Sequenced UI life + Smooth zoom on impact line",
         },
         {
@@ -89,7 +89,7 @@ def recommend_campaign_blueprint(
             "angle_name": "Objection Killer & Direct Offer",
             "hook_3_words": _clean_onscreen_text("Why Buyers Trust"),
             "format": "9:16 + 1:1 Meta Conversion Ad",
-            "production_track": "MotionKit Kinetic Typography + Checklist Chips + End Card Lockup",
+            "production_track": "Google Flow native kinetic typography, callouts and end-card animation",
             "motion_route": "Stillness before climax (0.4s) + Logo shimmer payoff",
         },
     ]
@@ -127,9 +127,9 @@ def recommend_campaign_blueprint(
         "creative_deliverables_quota": copy.deepcopy(CREATIVE_BATCH_QUOTA) if "copy" in globals() else json.loads(json.dumps(CREATIVE_BATCH_QUOTA)),
         "dual_video_hook_plan": dual_video_hooks,
         "production_tracks": [
-            "Track A: HyperFrames + MotionKit/CreatorFX code-built video (frame-synced SFX, -14 LUFS, Seam Gate)",
-            "Track B: Real-asset precision edit (/real-video-edit with motion icons, ducked BGM, safe-zone captions)",
-            "Track C: ChatGPT (3-5 images) + Google Flow (5 batch images + 2 x 30s videos with distinct hooks & shared character lock)",
+            "Primary: Google Flow Agent (when visibly available) for multi-shot image/video/audio/graphics/editing/assembly.",
+            "Fallback: Google Flow native image/video generation, video-to-video editing and Scenebuilder; missing features block release.",
+            "All stills, video, voice, music, SFX, motion graphics, captions and final edits are produced inside the same Google Flow project.",
         ],
         "creative_angles": angles,
     }
@@ -139,16 +139,21 @@ def build_creative_batch_plan(
     brand_id: str,
     campaign_id: str,
     *,
-    chatgpt_image_count: int = 4,
-    chatgpt_hooks: list[str] | None = None,
+    flow_image_count: int = 5,
     flow_image_prompts: list[str] | None = None,
     video_hooks: list[str] | None = None,
     character_ids: list[str] | None = None,
+    gpt_hooks: list[str] | None = None,
+    # Deprecated compatibility inputs: interpreted only as GPT-authored copy, never as a ChatGPT image-generation route.
+    chatgpt_image_count: int | None = None,
+    chatgpt_hooks: list[str] | None = None,
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Build a multi-platform campaign batch plan: 3-5 ChatGPT images, 5 parallel Flow images, and 2 x 30s same-character videos with unique hooks."""
-    if not (3 <= int(chatgpt_image_count) <= 5):
-        raise ValueError(f"chatgpt_image_count must be between 3 and 5 (got {chatgpt_image_count}).")
+    """Build a Flow-only image/video batch plan; no media is generated by this local planner."""
+    if chatgpt_image_count is not None and not (3 <= int(chatgpt_image_count) <= 5):
+        raise ValueError(f"Deprecated chatgpt_image_count compatibility input must be between 3 and 5 (got {chatgpt_image_count}); it does not select an image provider or change the Flow image batch size.")
+    if not (3 <= int(flow_image_count) <= 5):
+        raise ValueError(f"flow_image_count must be between 3 and 5 (got {flow_image_count}).")
 
     root = resolve_workspace(workspace_root)
     norm_brand = slugify(brand_id)
@@ -159,132 +164,117 @@ def build_creative_batch_plan(
 
     bible = read_json(camp_dir / "references" / "character-identity-bible.json") or {}
     bible_cids = [c["character_id"] for c in bible.get("characters", []) if c.get("character_id")]
-    shared_cids = [slugify(c) for c in (character_ids or bible_cids)]
-    if not shared_cids:
-        shared_cids = ["protagonist"]
+    shared_cids = [slugify(c) for c in (character_ids or bible_cids)] or ["protagonist"]
     identity_hash = bible.get("identity_hash", "")
 
-    default_gpt_hooks = [
+    default_hooks = [
         f"{brand_name}: Bina Intezaar Sahi Raah",
         "18 Minute Ka Intezaar Kyun?",
         "Har Sawaal Ke Alag Margdarshak",
         "Apna Sahi Samay Abhi Jaano",
         "Seedhi Baat, Bharosemand Jawaab",
     ]
-    raw_gpt_hooks = list(chatgpt_hooks or default_gpt_hooks)[: int(chatgpt_image_count)]
-    while len(raw_gpt_hooks) < int(chatgpt_image_count):
-        raw_gpt_hooks.append(default_gpt_hooks[len(raw_gpt_hooks) % len(default_gpt_hooks)])
-
-    aspects_gpt = ["4:5", "4:5", "1:1", "9:16", "4:5"]
-    chatgpt_batch = [
-        {
-            "slot": idx + 1,
-            "platform": "chatgpt_image",
-            "aspect_ratio": aspects_gpt[idx % len(aspects_gpt)],
-            "hook_text": _clean_onscreen_text(raw_gpt_hooks[idx]),
-            "shared_character_ids": list(shared_cids),
-            "language_style": "Hindi + Hinglish Indian DNA (zero coding or technical terms)",
-        }
-        for idx in range(int(chatgpt_image_count))
-    ]
+    hook_source = list(gpt_hooks or chatgpt_hooks or default_hooks)[:int(flow_image_count)]
+    while len(hook_source) < int(flow_image_count):
+        hook_source.append(default_hooks[len(hook_source) % len(default_hooks)])
 
     default_flow_stills = [
-        "Hero portrait close-up with natural warm desk key light and expressive curiosity",
-        "Character holding phone naturally with restrained anchored card preview",
+        "Hero portrait close-up with natural warm key light and expressive curiosity",
+        "Character using a phone naturally with a restrained, readable screen",
         "Calm specialist guidance medium shot with warm atmospheric depth",
-        "Side-by-side relief moment in natural urban Indian home lighting",
+        "Relief moment in a believable everyday Indian environment",
         "Clean commercial brand payoff portrait with upper and lower safe zones clear",
     ]
-    raw_flow = list(flow_image_prompts or default_flow_stills)[:5]
-    while len(raw_flow) < 5:
+    raw_flow = list(flow_image_prompts or default_flow_stills)[:int(flow_image_count)]
+    while len(raw_flow) < int(flow_image_count):
         raw_flow.append(default_flow_stills[len(raw_flow) % len(default_flow_stills)])
 
     flow_image_batch = [
         {
             "slot": idx + 1,
-            "platform": "google_flow",
-            "batch_execution": "parallel_single_batch",
-            "aspect_ratio": "9:16",
-            "shot_brief": _clean_onscreen_text(raw_flow[idx]),
+            "provider": "google_flow",
+            "prompt_destination": "google-flow-image",
+            "generation_location": "google_flow_project",
+            "aspect_ratio": ["4:5", "4:5", "1:1", "9:16", "4:5"][idx % 5],
+            "gpt_authored_hook_copy": _clean_onscreen_text(hook_source[idx]),
+            "gpt_authored_shot_brief": _clean_onscreen_text(raw_flow[idx]),
             "shared_character_ids": list(shared_cids),
             "parent_identity_hash": identity_hash,
-            "photorealism_rules": "Skin microtexture, fabric weave, accurate device grip, strict no-backstage frame discipline.",
+            "photorealism_rules": "Natural skin microtexture, tactile fabric weave and drape, accurate product geometry, layered background depth, physically plausible movement.",
+            "prompt_gate_required": True,
         }
-        for idx in range(5)
+        for idx in range(int(flow_image_count))
     ]
 
-    default_vid_hooks = [
-        "18 Minute Ka Intezaar Kyun?",
-        "Har Baar Vahi Purana Rashifal Kyun?",
-    ]
+    default_vid_hooks = ["18 Minute Ka Intezaar Kyun?", "Har Baar Vahi Purana Rashifal Kyun?"]
     chosen_vid_hooks = [_clean_onscreen_text(h) for h in (video_hooks or default_vid_hooks)]
-    if len(chosen_vid_hooks) != 2 or not chosen_vid_hooks[0] or not chosen_vid_hooks[1]:
+    if len(chosen_vid_hooks) != 2 or not all(chosen_vid_hooks):
         raise ValueError("video_hooks must contain exactly 2 non-empty hooks (one per 30s video).")
     if slugify(chosen_vid_hooks[0]) == slugify(chosen_vid_hooks[1]):
         raise ValueError("Video 1 and Video 2 must have distinct hooks (duplicate hook provided).")
 
     videos_plan = [
         {
-            "video_id": "video-01",
-            "title": f"{brand_name} 30s Story - Hook 1",
+            "video_id": f"video-{idx + 1:02d}",
+            "title": f"{brand_name} 30s Story - Hook {idx + 1}",
+            "provider": "google_flow",
+            "prompt_destination": "google-flow-video",
+            "generation_and_edit_location": "google_flow_project",
             "duration_sec": 30.0,
-            "structure": "Act 1 (0-15s Hook & Relatable Problem) + Act 2 (15-30s Resolution & CTA)",
-            "hook_text": chosen_vid_hooks[0],
+            "structure": "Act 1 (0-15s Hook & Problem) + Act 2 (15-30s Resolution & CTA)",
+            "hook_text": chosen_vid_hooks[idx],
             "shared_character_ids": list(shared_cids),
             "parent_identity_hash": identity_hash,
             "requires_shared_character_lock": True,
-        },
-        {
-            "video_id": "video-02",
-            "title": f"{brand_name} 30s Story - Hook 2",
-            "duration_sec": 30.0,
-            "structure": "Act 1 (0-15s Contrasting Hook & Conflict) + Act 2 (15-30s Resolution & CTA)",
-            "hook_text": chosen_vid_hooks[1],
-            "shared_character_ids": list(shared_cids),
-            "parent_identity_hash": identity_hash,
-            "requires_shared_character_lock": True,
-        },
+            "native_flow_audio_required": True,
+            "native_flow_motion_graphics_required": True,
+            "native_flow_scene_assembly_required": True,
+            "prompt_gate_required": True,
+        }
+        for idx in range(2)
     ]
 
     plan = {
         "brand_id": norm_brand,
         "campaign_id": campaign_id,
         "generated_at": utc_now_iso(),
+        "creative_provider": "google_flow",
+        "all_generation_and_editing_inside_flow": True,
         "shared_character_ids": list(shared_cids),
         "parent_identity_hash": identity_hash,
         "quota": {
-            "chatgpt_images_count": len(chatgpt_batch),
             "flow_images_count": len(flow_image_batch),
             "flow_30s_videos_count": len(videos_plan),
             "all_videos_share_same_characters": True,
             "all_videos_have_distinct_hooks": True,
+            "voice_music_sfx_motion_graphics_and_final_edit_provider": "google_flow",
         },
-        "chatgpt_images": chatgpt_batch,
         "flow_images_batch": flow_image_batch,
         "videos_30s": videos_plan,
+        "local_media_generation_performed": False,
+        "local_media_editing_performed": False,
+        "status": "PENDING_FLOW_UI_CAPABILITY_DISCOVERY",
     }
     json_path = write_json_atomic(camp_dir / "strategy" / "creative-batch-plan.json", plan)
 
     md_lines = [
-        f"# Campaign Multi-Asset Batch Plan - {brand_name} ({campaign_id})",
-        f"- **Shared Locked Characters:** `{', '.join(shared_cids)}` (Identity Hash: `{identity_hash[:12] or 'pending-phase-1'}`)",
-        f"- **ChatGPT Images:** `{len(chatgpt_batch)}` (`3-5` required, distinct Hindi/Hinglish hooks)",
-        f"- **Google Flow Images (Single Parallel Batch):** `{len(flow_image_batch)}` stills in one batch",
-        f"- **30s Videos:** `{len(videos_plan)}` x `30s` (`15s + 15s`), distinct hooks, SAME locked character(s)",
+        f"# Google Flow Campaign Batch Plan - {brand_name} ({campaign_id})",
+        f"- Shared Locked Characters: {', '.join(shared_cids)} (Identity Hash: {identity_hash[:12] or 'pending-phase-1'})",
+        f"- Google Flow Images: {len(flow_image_batch)} (all generated inside the campaign Flow project)",
+        f"- Google Flow Videos: {len(videos_plan)} x 30s (distinct hooks, same locked character set)",
+        "- Audio / Motion Graphics / Editing / Assembly: Google Flow only",
         "",
-        "## 1. ChatGPT Image Batch (3-5 Creatives)",
-        *[f"- Slot {item['slot']} (`{item['aspect_ratio']}`): **{item['hook_text']}**" for item in chatgpt_batch],
+        "## Flow Image Batch",
+        *[f"- Slot {item['slot']} ({item['aspect_ratio']}): {item['gpt_authored_hook_copy']} — {item['gpt_authored_shot_brief']}" for item in flow_image_batch],
         "",
-        "## 2. Google Flow Parallel Image Batch (5 Stills at Once)",
-        *[f"- Still {item['slot']} (`{item['aspect_ratio']}`): {item['shot_brief']} _(Characters: {', '.join(item['shared_character_ids'])})_" for item in flow_image_batch],
+        "## Flow Video Batch",
+        *[f"- {v['video_id']} (30s): {v['hook_text']} | Characters: {', '.join(v['shared_character_ids'])}" for v in videos_plan],
         "",
-        "## 3. Dual 30-Second Videos (Same Locked Characters, Own Distinct Hooks)",
-        *[f"- **{v['video_id']}** (`30s`): Hook = **\"{v['hook_text']}\"** | Characters = `{', '.join(v['shared_character_ids'])}`" for v in videos_plan],
+        "No media was generated locally. Validate current Flow UI capabilities and submit approved GPT-authored prompts through the prompt gate.",
     ]
-    md_path = write_text_atomic(camp_dir / "prompts" / "batch-creative-plan.md", "\n".join(md_lines) + "\n")
-    plan["json_path"] = str(json_path.resolve())
-    plan["md_path"] = str(md_path.resolve())
-    return plan
+    md_path = write_text_atomic(camp_dir / "strategy" / "creative-batch-plan.md", "\n".join(md_lines) + "\n")
+    return {**plan, "json_path": str(json_path.resolve()), "markdown_path": str(md_path.resolve())}
+
 
 
 def build_themed_storyboard(
@@ -518,11 +508,15 @@ def build_campaign_video_kit(
     lead_words: list[str] | None = None,
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Build a complete Edit-Kit campaign studio package: themed storyboard + MotionKit project + frame-synced SFX/music."""
+    """Create a strategy/storyboard and a Flow-only execution manifest; never render or synthesize media locally.
+
+    Legacy parameters bpm, mood, voice_path and lead_words are accepted for CLI
+    compatibility but are not used to synthesize or process creative assets.
+    """
     clean_headline = _clean_onscreen_text(headline) if headline else _clean_onscreen_text(
         " ".join(w for w in project_slug.split() if w.lower() not in {"9x16", "16x9", "4x5", "1x1"})
     )
-    sb = build_themed_storyboard(
+    storyboard = build_themed_storyboard(
         brand_id,
         campaign_id,
         clean_headline or project_slug,
@@ -531,41 +525,87 @@ def build_campaign_video_kit(
         style=style,
         workspace_root=workspace_root,
     )
-    ledger = json.loads(Path(sb["ledger_json"]).read_text(encoding="utf-8"))
-    proj = scaffold_motionkit_project(
-        brand_id,
-        campaign_id,
-        project_slug,
-        aspect=aspect,
-        duration_sec=duration_sec,
-        style=style,
-        cues=sb["cues"],
-        ledger=ledger,
-        headline=clean_headline,
-        lead_words=lead_words,
-        workspace_root=workspace_root,
-    )
-    audio_dir = Path(proj["project_dir"]) / "audio"
-    audio_gen = generate_sfx_and_music(sb["cues"], duration_sec, audio_dir, bpm=bpm, mood=mood)
-    mix_res = mix_audio_tracks(
-        audio_dir / "mix.wav",
-        duration_sec,
-        voice_path=voice_path,
-        sfx_path=audio_gen["sfx_path"],
-        music_path=audio_gen["music_path"],
-    )
 
     root = resolve_workspace(workspace_root)
     camp_dir = resolve_campaign_dir(root, campaign_id, slugify(brand_id))
+    requested_assets = [
+        "canonical_character_product_style_environment_images",
+        "scene_videos",
+        "character_voice_and_dialogue",
+        "original_music_and_soundtrack",
+        "scene_ambience_foley_and_sound_effects",
+        "motion_graphics_titles_and_captions",
+        "colour_refinement_and_video_editing",
+        "scene_assembly_and_audio_mix_master",
+        "final_platform_exports",
+    ]
+    flow_plan = {
+        "schema_version": "1.0",
+        "brand_id": slugify(brand_id),
+        "campaign_id": campaign_id,
+        "project_slug": project_slug,
+        "creative_provider": "google_flow",
+        "creative_edit_location": "google_flow",
+        "mode": "DISCOVER_FLOW_UI_CAPABILITIES",
+        "status": "PENDING_FLOW_CAPABILITY_DISCOVERY",
+        "capability_check": {
+            "provider": "google_flow",
+            "status": "PENDING_UI_EVIDENCE",
+            "required": [
+                "image_generation", "video_generation", "video_editing", "scene_builder",
+                "voice_generation", "music_generation", "sound_design", "motion_graphics",
+                "captioning", "audio_mix_master", "final_export"
+            ],
+            "observed_at": None,
+            "evidence_ref": None
+        },
+        "tasks": [
+            {
+                "task_id": f"flow-{index:03d}",
+                "asset": asset,
+                "provider": "google_flow",
+                "prompt_destination": {
+                    "canonical_character_product_style_environment_images": "google-flow-image",
+                    "scene_videos": "google-flow-video",
+                    "character_voice_and_dialogue": "google-flow-voice",
+                    "original_music_and_soundtrack": "google-flow-music",
+                    "scene_ambience_foley_and_sound_effects": "google-flow-sfx",
+                    "motion_graphics_titles_and_captions": "google-flow-motion-graphics",
+                    "colour_refinement_and_video_editing": "google-flow-video-edit",
+                    "scene_assembly_and_audio_mix_master": "google-flow-scene-edit",
+                    "final_platform_exports": "google-flow-export",
+                }[asset],
+                "edit_location": "google_flow",
+                "prompt_source": "GPT",
+                "status": "BLOCKED_UNTIL_CAPABILITY_DISCOVERY",
+                "prompt_gate_required": True
+            }
+            for index, asset in enumerate(requested_assets, start=1)
+        ],
+        "local_runtime_scope": [
+            "planning", "prompt_hashing", "checkpointing", "media_inspection",
+            "read_only_qa", "metadata_measurement", "archival", "learning"
+        ],
+        "prohibited_fallbacks": [
+            "chatgpt_image_generation", "external_image_or_video_provider",
+            "ffmpeg_render", "motionkit_render", "hyperframes_render",
+            "local_audio_synthesis", "external_tts", "external_daw", "external_video_editor"
+        ],
+        "approved_flow_project_required": True,
+        "generated_at": utc_now_iso()
+    }
+    plan_path = write_json_atomic(camp_dir / "strategy" / "flow-execution-plan.json", flow_plan)
     manifest = {
         "brand_id": slugify(brand_id),
         "campaign_id": campaign_id,
         "project_slug": project_slug,
         "generated_at": utc_now_iso(),
-        "storyboard": sb,
-        "motionkit_project": proj,
-        "audio_generation": audio_gen,
-        "audio_mix": mix_res,
+        "storyboard": storyboard,
+        "flow_execution_plan": flow_plan,
+        "flow_execution_plan_path": str(plan_path.resolve()),
+        "local_media_generation_performed": False,
+        "local_media_editing_performed": False,
+        "status": "PENDING_FLOW_UI_CAPABILITY_DISCOVERY"
     }
     manifest_path = write_json_atomic(camp_dir / "strategy" / "campaign-studio-manifest.json", manifest)
     manifest["manifest_path"] = str(manifest_path.resolve())

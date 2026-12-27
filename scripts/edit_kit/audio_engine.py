@@ -18,6 +18,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from agency_core import write_json_atomic
+from flow_only_policy import assert_flow_only_operation
 from video_editor.precision_edit import find_ffmpeg_binary
 
 SR = 48000
@@ -140,7 +141,8 @@ def generate_sfx_and_music(
     mood: str = "warm",
     sfx_db: float = -17.0,
 ) -> dict[str, Any]:
-    """Synthesize frame-synced SFX (transient aligned to exact cue time) and a license-free chord music bed."""
+    """Legacy local audio synthesis is disabled; generate music/SFX inside Google Flow."""
+    assert_flow_only_operation("generate_sfx", destination="local_harness", tool="numpy_audio_synth")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     n_total = max(SR, int(round(duration_sec * SR)))
@@ -229,7 +231,8 @@ def mix_audio_tracks(
     clean_voice: bool = True,
     voice_start_sec: float = 0.0,
 ) -> dict[str, Any]:
-    """Mix voice (-14 LUFS), sidechain-ducked music (-24 dB under voice), and -17 dBFS SFX via FFmpeg."""
+    """Legacy FFmpeg mixing is disabled; mix/master the soundtrack inside Google Flow."""
+    assert_flow_only_operation("mix_audio", destination="local_harness", tool="ffmpeg")
     out = Path(out_wav)
     out.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg_bin = find_ffmpeg_binary("ffmpeg")

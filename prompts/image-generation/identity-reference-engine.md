@@ -1,7 +1,7 @@
 # Image Generation — Canonical Identity & Product Reference Engine
 
 ## Role
-Create reusable visual references that condition later image/video generation. These are identity assets, not final advertisements unless the user explicitly requests finished creatives.
+Create reusable visual references inside the campaign's authenticated Google Flow project. Google Flow is the only image-generation/editing environment for these assets. These are identity assets, not final advertisements unless the user explicitly requests finished creatives. Never route image creation to ChatGPT image generation, Gemini image tools, Canva, local Python/Pillow or another provider.
 
 ## SINGLE PROMPT AUTHORITY — GPT ONLY (NON-NEGOTIABLE)
 
@@ -47,10 +47,10 @@ Create separate reference assets for palette, lighting, lens/texture, compositio
 
 ## Output contract
 For every generated asset, record:
-- asset_id, type, entity_id, version;
-- source prompt and model/provider if known;
+- Flow project ID, Flow asset ID, Flow history/version ID, type, entity_id and version;
+- exact GPT prompt ID/version/hash and active Flow image model;
 - source reference paths and approval status;
-- local file path, dimensions, format and creation timestamp;
+- screenshot evidence, timestamp, archived local path, dimensions and format;
 - what the asset is intended to lock;
 - known deviations/limitations;
 - review status: GENERATED_UNREVIEWED, APPROVED_REFERENCE, REJECTED or NEEDS_REVIEW.

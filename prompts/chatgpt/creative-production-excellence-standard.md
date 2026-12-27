@@ -64,3 +64,7 @@ Score applicable dimensions 1–10: story/emotion, cultural authenticity, charac
 
 ## 11. Honest capability and provenance
 Record available tools, inspected references, generated assets, tests run and unverified items. Never claim perfect realism, identity, lip-sync or legal compliance without evidence. Store exact prompt text, GPT authoring source, destination, version, parent references and SHA-256.
+
+
+## Google Flow-Only Execution Rule
+All creative image/video/audio generation and every creative edit—character/product references, video scenes, voice/dialogue, music, ambience, SFX, motion graphics, captions, compositing, colour treatment, audio mix/master, scene assembly and final export—must be performed inside the authenticated Google Flow project. Prefer Flow Agent when it is visibly available; otherwise use Flow's native generation/editing and Scenebuilder. Verify capabilities in the live UI for every campaign. Local scripts may plan, validate/hash prompts, checkpoint, inspect/measure, QA, learn and archive only. If Flow cannot perform a required professional operation, block it and request human review; never use a different generator/editor, FFmpeg, MotionKit, local audio synthesis or DAW as a fallback.

@@ -29,6 +29,8 @@ def validate_prompt_record(record: dict[str, Any]) -> dict[str, Any]:
         raise PromptGateError("version must be a positive integer")
     if not isinstance(record.get("destination"), str) or not record["destination"].strip():
         raise PromptGateError("destination must be a non-empty string")
+    if not record["destination"].strip().lower().startswith("google-flow"):
+        raise PromptGateError("FLOW_ONLY_VIOLATION: creative prompts must target a Google Flow operation")
     prompt_text = record.get("prompt_text")
     if not isinstance(prompt_text, str) or not prompt_text.strip():
         raise PromptGateError("GPT_PROMPT_REQUIRED: prompt_text is empty")

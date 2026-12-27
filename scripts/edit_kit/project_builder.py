@@ -20,6 +20,7 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from agency_core import read_json, resolve_brand_dir, resolve_campaign_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic, write_text_atomic
+from flow_only_policy import assert_flow_only_operation
 from edit_kit.theme_engine import extract_brand_theme
 from video_editor.precision_edit import find_ffmpeg_binary
 
@@ -92,7 +93,8 @@ def scaffold_motionkit_project(
     lead_words: list[str] | None = None,
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Scaffold a brand-isolated HyperFrames + MotionKit + CreatorFX composition inside campaign generated-assets/."""
+    """Legacy local motion-graphics project generation is disabled; author and build graphics in Flow."""
+    assert_flow_only_operation("create_motion_graphics", destination="local_harness", tool="motionkit")
     if aspect not in ASPECT_SIZES:
         raise ValueError(f"Unsupported aspect {aspect!r}; choose from {sorted(ASPECT_SIZES)}")
 
