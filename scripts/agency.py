@@ -437,6 +437,10 @@ def main(argv: list[str] | None = None) -> int:
     p_qcp.add_argument("--campaign-id", required=True)
     p_qcp.add_argument("--no-auto-revise", action="store_true")
 
+    p_vpc = sub.add_parser("validate-prompt-contract", help="Run structural Parent/Child prompt, runtime, lock and version-snapshot validation")
+    p_vpc.add_argument("--brand-id", required=True)
+    p_vpc.add_argument("--campaign-id", required=True)
+
     p_efs = sub.add_parser("export-flow-script", help="Export A-M Master Script Package & Flow-ready scene prompts")
     p_efs.add_argument("--brand-id", required=True)
     p_efs.add_argument("--campaign-id", required=True)
@@ -723,9 +727,21 @@ def main(argv: list[str] | None = None) -> int:
         from prompt_pipeline import rollback_prompt_version
         print(json.dumps(rollback_prompt_version(args.brand_id, args.campaign_id, args.target, args.to_version, workspace_root=args.workspace), indent=2))
     elif args.cmd == "qc-prompts":
-        from prompt_pipeline import _load_pipeline, _save_pipeline, evaluate_prompt_pipeline_qc
+        from prompt_pipeline import _load_pipeline, _save_pipeline, evaluate_prompt_pipeline_qc, validate_prompt_contract
         _, _, cdir, pline = _load_pipeline(args.brand_id, args.campaign_id, workspace_root=args.workspace)
         res = evaluate_prompt_pipeline_qc(pline, auto_revise=not args.no_auto_revise)
+        contract = validate_prompt_contract(pline)
+        pline["contract_validation"] = contract
+        res["contract_validation"] = contract
+        res["passed"] = bool(res.get("passed")) and bool(contract.get("passed"))
+        _save_pipeline(cdir, pline)
+        print(json.dumps(res, indent=2))
+        return 0 if res["passed"] else 1
+    elif args.cmd == "validate-prompt-contract":
+        from prompt_pipeline import _load_pipeline, _save_pipeline, validate_prompt_contract
+        _, _, cdir, pline = _load_pipeline(args.brand_id, args.campaign_id, workspace_root=args.workspace)
+        res = validate_prompt_contract(pline)
+        pline["contract_validation"] = res
         _save_pipeline(cdir, pline)
         print(json.dumps(res, indent=2))
         return 0 if res["passed"] else 1
