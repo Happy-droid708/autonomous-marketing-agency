@@ -88,9 +88,22 @@ def summarize_learning(
         "brand_id": slugify(brand_id),
         "campaign_id": campaign_id,
         "event_count": len(events),
+        "event_type_counts": dict(Counter(e["event_type"] for e in events)),
         "approved_learning_count": len(approved),
         "recurring_defects": proposals,
         "observed_wins": [{"pattern": issue, "count": count} for issue, count in wins.most_common()],
+        "user_feedback_observations": [
+            {"observation": e["observation"], "evidence_refs": e["evidence_refs"], "recorded_at": e["recorded_at"]}
+            for e in events if e["event_type"] == "USER_FEEDBACK"
+        ],
+        "regeneration_outcomes": [
+            {"observation": e["observation"], "outcome": e["outcome"], "evidence_refs": e["evidence_refs"]}
+            for e in events if e["event_type"] == "REGENERATION_RESULT"
+        ],
+        "performance_observations": [
+            {"metrics": e.get("metrics"), "evidence_refs": e["evidence_refs"], "recorded_at": e["recorded_at"]}
+            for e in events if e["event_type"] == "PERFORMANCE_RESULT"
+        ],
         "next_action": "GPT_AUTHORS_VERSIONED_IMPROVEMENT; HUMAN_APPROVAL_REQUIRED",
         "auto_prompt_rewrite": False,
         "auto_memory_promotion": False,
