@@ -3,6 +3,7 @@ from pathlib import Path
 from scripts.runtime.checkpoint_store import save_checkpoint, load_checkpoint, resume_plan
 from scripts.runtime.evidence_registry import add_evidence, audit_evidence
 from scripts.runtime.harness_bridge import detect
+from scripts.security.sanitizer import validate_resolved_host
 
 class RuntimeHardeningTests(unittest.TestCase):
  def setUp(self): self.tmp=tempfile.TemporaryDirectory(); self.root=Path(self.tmp.name)
@@ -23,6 +24,9 @@ class RuntimeHardeningTests(unittest.TestCase):
   self.assertEqual(audit_evidence(p)["unverified_claims"],1)
  def test_evidence_rejects_non_http(self):
   with self.assertRaises(ValueError): add_evidence(self.root,"gemtre","launch-1",claim="x",evidence_type="VERIFIED_FACT",source_url="file:///etc/passwd")
+ def test_dns_resolution_blocks_private_address(self):
+  fake=lambda host,port,**kw:[(2,1,6,"",("127.0.0.1",0))]
+  self.assertFalse(validate_resolved_host("example.test",resolver=fake)[0])
  def test_harness_discovery_is_conservative(self):
   d=detect(); self.assertIn("capability_status",d); self.assertEqual(d["capability_status"]["mcp"],"must_be_probed_by_harness")
 if __name__=="__main__": unittest.main()
