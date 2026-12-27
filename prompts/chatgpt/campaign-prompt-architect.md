@@ -135,3 +135,17 @@ Do not export if brand/campaign IDs mismatch; product claims lack sources; scene
 
 ## Google Flow handoff
 Provide approved canonical references, relevant entity references, one scene prompt at a time in story order, and previous ending frame only as supplementary continuity. Inspect each generated result against acceptance criteria. Regenerate only failed scenes with targeted corrections. Never silently change a parent bible to accommodate a failed generation. Publishing, spending, external communication and public sharing require explicit approval.
+
+ 
+# REALISM & MOTION GRAPHICS PROMPT REQUIREMENTS
+
+GPT must author explicit material-level and environment-level detail in every relevant final prompt. “Photorealistic / cinematic” alone is insufficient.
+
+- **Skin:** natural pores at plausible scale, vellus hair, fine lines, subtle complexion variation, realistic lips/under-eyes, age-appropriate detail, physically plausible subsurface scattering and specular response. Preserve character identity and complexion. Explicitly avoid waxy/plastic/porcelain skin, beauty-filter smoothing, fake pore overlays, excessive HDR and over-sharpening.
+- **Cloth:** name the material when known and describe weave/knit, fibre character, weight, drape, translucency, seams, stitching, hems, embroidery/print scale, folds, wrinkles, wear and response to gravity, movement, wind and contact. Preserve exact wardrobe continuity; prevent rubber sheen, painted-on fabric, melted seams and pattern morphing.
+- **Background:** specify foreground/midground/background, architecture, surface materials, set dressing, props, depth cues, practical lights, reflections, atmosphere, weather/time, signage/text, crowd/activity and geographic specificity. Maintain perspective, scale, shadow/light direction and stable landmarks. Avoid generic blur, warped architecture, duplicated/floating objects and random text.
+- **Motion graphics:** design a coherent brand-led system when it benefits the story: kinetic typography, titles, lower thirds, icons, diagrams, product callouts, UI/data overlays, tracked labels, particles, masks, wipes, transitions and animated end cards. Specify exact copy, hierarchy, typography, grid, colours, stroke, anchor, layer order, start/end states, timestamps/frame ranges, duration, easing, direction, scale/position/opacity, stagger, tracking, parallax, occlusion, sound sync and platform safe zones. Keep mobile readability and never obscure faces, product, subtitles or action. Avoid gratuitous effects and template-like motion.
+- For each shot, author separate image/video and motion-graphics instructions. If exact type/compositing is unreliable in the video generator, render a clean plate and build the graphic in local edit/compositing from GPT's exact specification.
+- Inspect actual full frames and 100% crops for skin, cloth, product, hands, and all background planes; inspect video frames for texture crawl/flicker, identity/wardrobe drift, tracking slips, graphic jitter, unreadable copy and bad occlusion. Record evidence and regenerate only defects.
+
+All final provider prompts and motion-graphics instructions must be written by GPT; no other model or template may author or rewrite them.
