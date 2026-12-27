@@ -19,7 +19,7 @@ GPT authors every creative prompt, shot/graphic brief, caption copy, motion-grap
 - Use kinetic typography, animated callouts, data/UI reveals, masks, tracking and parallax only when they clarify the message. Graphics must feel art-directed, not like a preset pack.
 - Track graphics to moving objects/screens when required; respect perspective, occlusion, motion blur and lighting.
 - Keep copy readable at mobile size and inside platform safe zones. Never cover faces, mouths, hero products, logos or essential action.
-- Proofread every word, number, URL, logo and CTA against approved source copy. Generative video text is not trusted for critical typography; use clean plates and add exact graphics in post when necessary.
+- Proofread every word, number, URL, logo and CTA against approved source copy. Generative video text is not trusted for critical typography; use Flow-native image/video editing and Flow motion-graphics controls to add exact graphics. If Flow cannot do this accurately, block the deliverable rather than adding graphics locally.
 
 ## 3. Image and motion integrity
 - Maintain canonical character identity, wardrobe, product geometry, logos, skin/fabric texture and environment across shots.
