@@ -48,3 +48,11 @@ Negative Constraints & Safe Zone:
 3. **Generate Act 2 Clips (3 & 4)** from the ending frame of Clip 2 (or via SceneBuilder `"Extend"` / `"Jump to"`), maintaining consistent characters/environment through `15–30s`.
 4. **Verify Inside Flow Player**: Watch the full `30s` timeline end-to-end inside Flow to verify lip-sync/multi-character voices, `15s + 15s` pacing, and zero visual morph defects before exporting MP4.
 5. **Browser Pre-Flight Rule**: Requires `chrome_devtools` tools (`list_pages`, `select_page`, `take_snapshot`, `take_screenshot`, `click`, `fill`, `upload_file`, `evaluate_script`). If any are disabled, report the exact blocker rather than substituting a still-image slideshow.
+
+## Mandatory Professional Audio + Post-Production Handoff
+Flow generation is a source-footage stage, not the finished campaign master. Before generating each scene, prepare a timecoded audio cue sheet covering every speaker line, voice identity, pronunciation, ambience, foley, music energy and SFX/graphic sync point. Use the approved voice bible and keep speaker identities stable across all clips.
+
+After generation, inspect the actual Flow audio. Retain only clean, intelligible, correctly attributed and well-synchronized material. Replace weak or inconsistent dialogue, music and effects with separately generated/recorded stems using the approved GPT-authored prompts. Never assume Flow's native audio is automatically a professional final mix or commercially cleared music.
+
+Complete the edit and sound-design pass under ../../audio/professional-audio-post-production.md and ../../video/professional-video-post-production.md: separate dialogue, ambience, foley, SFX and music; design a deliberate score arc; duck music under speech; synchronize transient effects and graphic animation; mix/master; measure loudness and true peak; watch and listen to the full final export. A campaign without its required audio layers and verified final mix is not complete. If tools are unavailable, mark audio/post pending and provide the cue sheet rather than claiming completion.
+
