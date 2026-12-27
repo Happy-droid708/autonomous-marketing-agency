@@ -1,7 +1,7 @@
 # Professional Audio Production & Post-Production Contract
 
 ## Objective
-Deliver intentional, broadcast-clean, emotionally effective campaign audio. Audio is a designed production track, not an afterthought or a generic music bed. Every video deliverable must have an approved audio plan and a verified final mix. Silent exports are permitted only when explicitly requested and labelled as silent masters.
+Deliver intentional, broadcast-clean, emotionally effective campaign audio. Audio is a designed production track, not an afterthought or a generic music bed. All dialogue, voice, music, ambience, foley, SFX, editing, mix/master and final audio export must be generated or edited inside Google Flow. Local tools are read-only for QA and measurement. Silent exports are permitted only when explicitly requested and labelled as silent masters.
 
 ## GPT-only prompt authorship
 GPT authors every creative prompt, spoken script, voice direction, music brief, sound-design brief, regeneration instruction and provider-specific audio prompt. Store exact text with destination, prompt ID/version and SHA-256 using the GPT prompt gate. Audio tools may process approved stems but must not rewrite creative instructions. Reviewers return findings, not replacement prompts.
@@ -36,23 +36,22 @@ Every sound must have a narrative or functional purpose. Avoid generic drones, r
 ## 4. Sound design and foley
 Build scene-specific layers: location ambience, room tone, tactile foley, device interaction, movement, transition accents and restrained designed effects. Sync important transients to actual picture events and graphic keyframes. Maintain perspective, distance, room reflections and consistent acoustic space. Do not add a sound for every visual movement.
 
-## 5. Editing and mix
-- Organize a multitrack session: dialogue/VO, dialogue doubles if needed, ambience, foley, designed SFX, music stems and print/master.
-- Clean dialogue conservatively: remove hum/noise without metallic artefacts; high-pass only where appropriate; de-ess naturally; use gentle compression and EQ for intelligibility.
-- Use clip gain and automation before heavy compression. Avoid pumping, clipping, harsh sibilance, phase problems and over-limiting.
-- Use sidechain or volume automation so dialogue remains intelligible on phone speakers.
-- Preserve stereo image where meaningful; check mono compatibility and avoid phase cancellation.
-- Add clean fades, room-tone bridges and intentional head/tail handles. Do not truncate reverbs or musical phrases.
+## 5. Editing and mix — inside Google Flow only
+- Build and edit dialogue/VO, ambience, foley, SFX and music in Flow's native audio workflow or Flow Agent when visible and available.
+- Use Flow's native voice, soundtrack and timing controls to maintain intelligibility, coherent energy and synchronized transitions.
+- Keep dialogue intelligible above music; control music under speech and avoid abrupt changes, clipping, harshness, noise and unnatural voice processing.
+- Preserve stereo/mono compatibility where Flow exposes the controls. Check transitions, fades, room-tone continuity and complete-scene playback.
+- If the current Flow UI cannot perform a required professional audio edit or mix/master, mark the audio stage BLOCKED. Do not use an external DAW, FFmpeg or local synthesis.
 
 ## 6. Delivery targets
-Use platform/client specifications when supplied. Otherwise use these as starting targets, not universal laws:
+All creative audio processing and export remain inside Flow. Use platform/client specifications when supplied. Otherwise use these as starting targets, not universal laws:
 - Social video master: integrated loudness around -14 to -16 LUFS, true peak no higher than -1 dBTP, stereo 48 kHz.
 - Dialogue should remain clearly intelligible above music on phone speakers; no fixed dialogue-to-music ratio substitutes for listening.
 - Keep a high-quality PCM/WAV mix master and a delivery AAC audio stream appropriate to the video codec.
 - Do not claim compliance from a target setting alone: measure the rendered file.
 
 ## 7. Mandatory audio QA
-Listen to the complete final export on headphones and phone/laptop speakers. Inspect:
+Listen to the complete Flow final export on headphones and phone/laptop speakers. Local analysis may measure, but must never modify, the file. Inspect:
 - exact dialogue, speaker identity, pronunciation, emotion, timing and lip-sync;
 - clicks, pops, clipping, distortion, noise, pumping, harshness and abrupt edits;
 - music masking, ducking, ambience continuity, stereo/mono compatibility;
