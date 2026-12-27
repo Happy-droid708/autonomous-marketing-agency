@@ -1,0 +1,30 @@
+name: GPT Prompt Gate Tests
+
+on:
+  pull_request:
+    paths:
+      - "scripts/gpt_prompt_gate.py"
+      - "tests/test_gpt_prompt_gate.py"
+      - "schemas/gpt-authored-prompt.schema.json"
+      - ".github/workflows/gpt-prompt-gate.yml"
+  push:
+    branches: [main, master]
+    paths:
+      - "scripts/gpt_prompt_gate.py"
+      - "tests/test_gpt_prompt_gate.py"
+      - "schemas/gpt-authored-prompt.schema.json"
+      - ".github/workflows/gpt-prompt-gate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  gpt-prompt-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run GPT prompt gate regression tests
+        run: python -m unittest discover -s tests -p "test_gpt_prompt_gate.py" -v

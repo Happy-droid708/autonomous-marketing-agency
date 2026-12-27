@@ -40,7 +40,7 @@ When producing character-driven campaign videos (`init-dag --workflow character-
    - Build compressed brand slice via `workspace_manager.py agent-context --brand-id <id> --campaign-id <cid> --role creative`.
    - Ensure `references/intel/brand-theme.json` and `video-style-dna.json` exist via `agency.py analyze-theme --brand-id <id>` / `reference_engine.py synthesize-local`.
 2. **Run Prompt Intelligence & 5-Level Flow Script Pipeline (`scripts/prompt_pipeline.py`)**:
-   - Run `agency.py prompt-architect --brand-id <id> --campaign-id <cid> --brief "..."` to generate the Level 1 Campaign Parent -> Level 2 Story Parent -> Level 3 Character (`CHAR_XXX`) & Level 4 Product (`PROD_XXX`) -> Level 5 Scene Child Prompts, compile concise Google Flow prompts, evaluate all 11 QC dimensions (auto-revising any score `< 7`), and export sections `A–M` (`prompts/flow-pipeline/MASTER_SCRIPT_PACKAGE.md` & `flow-prompts/*.txt`).
+   - Run `agency.py prompt-architect --brand-id <id> --campaign-id <cid> --brief "..."` to generate the Level 1 Campaign Parent -> Level 2 Story Parent -> Level 3 Character (`CHAR_XXX`) & Level 4 Product (`PROD_XXX`) -> Level 5 Scene Child Prompts, compile deterministic Flow draft scaffolds, evaluate draft structure/quality, and export sections `A–M`; GPT must author every final provider prompt and the compiler export is never submitted (`prompts/flow-pipeline/MASTER_SCRIPT_PACKAGE.md` & `flow-prompts/*.txt`).
    - Use `agency.py regenerate-scene-prompt` for single-scene updates and `agency.py update-prompt-parent` + `agency.py propagate-parent` for selective parent-to-child propagation without regenerating unaffected scenes.
 3. **Execute Mandatory Generation Order (Phases 1–3) Before Rendering**:
    - Complete Phase 1 Character Creation & Voice Approval (`lock-character-bible`, `approve-character-phase`), Phase 2 Story Development (`develop-storyline`), and Phase 3 Scene Planning (`plan-scene-graph`).
@@ -142,3 +142,10 @@ Validate every generated package against `schemas/prompt-pipeline.schema.json` a
 
 
 **CLI validation gate:** run `python scripts/agency.py validate-prompt-contract --brand-id <id> --campaign-id <id>` after parent/child edits. `qc-prompts` now fails if either creative prompt QC or structural contract validation fails.
+
+
+## Production Excellence + GPT Prompt Gate (required)
+
+Before campaign execution, read prompts/chatgpt/creative-production-excellence-standard.md. Apply it to story, character performance, skin texture, fabric/material, background layers, camera/physical motion, motion graphics, audio, edit and actual-media QA. Each shot needs material/environment direction and a separate motion-graphics plan wherever graphics are used.
+
+**Hard execution gate:** deterministic compiler output is a draft/scaffold, never a provider-ready prompt. Before any image/video/audio provider handoff, require a versioned JSON record with authoring_source: GPT, status: APPROVED, exact prompt_text, destination and matching SHA-256. Run python scripts/gpt_prompt_gate.py check --file <record.json> --destination <provider-destination> --provider-limit-chars <limit>. Submit returned text unchanged. Missing record, hash mismatch, wrong destination, non-GPT author or non-approved status blocks execution. Never truncate or auto-rewrite to satisfy provider limits; return the constraint to GPT for a new prompt version.
