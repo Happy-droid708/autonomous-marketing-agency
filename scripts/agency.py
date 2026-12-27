@@ -364,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ctx.add_argument("--brand-id", required=True)
     p_ctx.add_argument("--campaign-id", required=True)
     p_ctx.add_argument("--scene-id", required=True)
-    p_ctx.add_argument("--provider", default="google_flow")
+    p_ctx.add_argument("--provider", choices=["google_flow"], default="google_flow")
     p_ctx.add_argument("--prev-scene", default=None)
 
     p_sid = sub.add_parser("validate-scene-identity", help="Validate generated frames against canonical character references")
