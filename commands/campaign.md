@@ -12,6 +12,10 @@ Run a brand-isolated full-funnel or creative campaign inside `brands/<brand_id>/
 4. Produce creative assets across the chosen track (`agency.py campaign-video-kit` for MotionKit/CreatorFX + frame-synced SFX/music mix, `/real-video-edit` for real stock/UI footage, or Track C Dual-Browser batch: **3-5 ChatGPT images + 5 parallel Google Flow images + 2 x 30s same-character videos with distinct Hindi/Hinglish hooks** + Edit-Kit finish pass).
 5. Respect `WAITING_FOR_APPROVAL` gates before paid generation/ad spend, run `Quality Assurance Director` (`qa` + `qa-video`, `creator_agent != reviewer_agent`), and audit via `evaluator.py`.
 
+## Indian Cinematic Master Production Standard
+
+For Indian narrative campaigns and character-led video, apply [Indian Cinematic Master Production Prompt](../prompts/chatgpt/indian-cinematic-master-production-prompt.md) before the ordinary prompt hierarchy. It governs browser-grounded regional research, screenplay quality, canonical character/voice locks, senior-DOP shot design, actual image/video inspection and targeted scene regeneration. Keep all work inside the existing local campaign workspace and existing harness/provider capabilities.
+
 ## Campaign Prompt Hierarchy & Production
 
 For every campaign script/video request, apply the prompt-design pass before script generation:
