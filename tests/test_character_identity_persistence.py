@@ -839,13 +839,14 @@ class CharacterIdentityPersistenceTests(unittest.TestCase):
 
         self._build_parent_bible(multi=True)
         bp = recommend_campaign_blueprint("gemtre", workspace_root=self.ws)
-        self.assertEqual(bp["creative_deliverables_quota"]["chatgpt_images"]["min_count"], 3)
-        self.assertEqual(bp["creative_deliverables_quota"]["chatgpt_images"]["max_count"], 5)
-        self.assertEqual(bp["creative_deliverables_quota"]["flow_images"]["count"], 5)
+        self.assertEqual(bp["creative_deliverables_quota"]["flow_images"]["min_count"], 3)
+        self.assertEqual(bp["creative_deliverables_quota"]["flow_images"]["max_count"], 5)
+        self.assertEqual(bp["creative_deliverables_quota"]["flow_images"]["default_count"], 5)
         self.assertEqual(bp["creative_deliverables_quota"]["flow_30s_videos"]["count"], 2)
+        self.assertEqual(bp["creative_deliverables_quota"]["voice_music_sfx_motion_graphics_and_final_edit"]["provider"], "google_flow")
         self.assertTrue(bp["creative_deliverables_quota"]["flow_30s_videos"]["shared_character_lock"])
 
-        # Reject ChatGPT image count outside 3-5
+        # Reject Flow image batch count outside 3-5
         with self.assertRaises(ValueError):
             build_creative_batch_plan("gemtre", self.cid, chatgpt_image_count=2, workspace_root=self.ws)
 
@@ -867,9 +868,11 @@ class CharacterIdentityPersistenceTests(unittest.TestCase):
             character_ids=["rohan", "meera"],
             workspace_root=self.ws,
         )
-        self.assertEqual(len(plan["chatgpt_images"]), 4)
-        self.assertEqual(len(plan["flow_images_batch"]), 5)
+        self.assertNotIn("chatgpt_images", plan)
+        self.assertEqual(len(plan["flow_images_batch"]), 4)
+        self.assertTrue(all(item["provider"] == "google_flow" for item in plan["flow_images_batch"]))
         self.assertEqual(len(plan["videos_30s"]), 2)
+        self.assertTrue(plan["all_generation_and_editing_inside_flow"])
 
         val = ci.validate_multi_video_batch_character_lock("gemtre", self.cid, workspace_root=self.ws)
         self.assertTrue(val["passed"], val)
