@@ -135,3 +135,26 @@ Detect the user's intent and activate **only the required workflow and specialis
 - **Deliverable Templates**: [templates/](./templates)
 - **Validation & Live Dashboard**: [schema_validator.py](./scripts/validation/schema_validator.py), [evaluator.py](./scripts/validation/evaluator.py), and [dashboard/server.py](./scripts/dashboard/server.py) (`http://127.0.0.1:8765/`)
 - **Installation, Maintenance & Troubleshooting**: [README.md](./README.md)
+
+
+## Harness-Neutral Local Runtime (Recovery, Evidence & Capability Checks)
+
+This skill is local-first: it does not require a hosted service, cloud database, or always-on server. Use the active harness for agent reasoning, browser/MCP actions, and tool permissions. The Python runtime supplies deterministic local state and validation primitives; it does **not** impersonate an LLM agent or grant browser/API access.
+
+At workflow startup, run:
+```powershell
+python scripts/runtime/harness_bridge.py --json
+```
+Treat detected harness names and binaries as hints only. Probe every required MCP, browser, API, and authenticated session using the active harness; record unavailable/auth-required capabilities and provide a graceful fallback or stop if essential.
+
+Before resuming a campaign, inspect its checkpoint:
+```powershell
+python scripts/runtime/checkpoint_store.py resume-plan --workspace .\\marketing-workspace --campaign-id <campaign-id>
+```
+The harness must persist `save_checkpoint()` after each task transition. Completed tasks may be skipped only when idempotency and dependencies are revalidated. Never automatically replay external side effects. `waiting_for_approval` requires fresh explicit approval before the gated action.
+
+Store research provenance using `scripts/runtime/evidence_registry.py` (Python API: `add_evidence`; audit CLI: `python scripts/runtime/evidence_registry.py audit --file <evidence.jsonl>`). Separate observed facts, third-party estimates, hypotheses, recommendations, and user-provided claims. A deterministic evidence audit is not a semantic fact checker; source independence and contradictions still require reviewer judgment.
+
+Read [Runtime Execution Contract](./agents/runtime-execution-contract.md) and [Local Runtime Hardening](./references/local-runtime-hardening.md) before implementing or changing workflow orchestration. Run offline tests with `python -m unittest tests.test_runtime_hardening -v`.
+
+**Security boundary:** hostname URL checks alone do not eliminate SSRF. Any network fetcher must validate DNS-resolved addresses, revalidate every redirect, and enforce response-size/time limits. Never put credentials in prompts, checkpoints, logs, or evidence excerpts.
