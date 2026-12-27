@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from agency_core import resolve_campaign_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic
+from agency_core import resolve_brand_dir, resolve_campaign_dir, resolve_workspace, slugify, utc_now_iso, write_json_atomic
 
 
 def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
@@ -101,13 +101,60 @@ def summarize_learning(
     return {"summary": summary, "path": str(out)}
 
 
+
+def summarize_brand_learning(
+    brand_id: str,
+    *,
+    workspace_root: str | Path | None = None,
+) -> dict[str, Any]:
+    """Aggregate evidence-backed learning across this brand's campaigns only."""
+    root = resolve_workspace(workspace_root)
+    brand_dir = resolve_brand_dir(root, slugify(brand_id))
+    campaigns_dir = brand_dir / "campaigns"
+    events: list[dict[str, Any]] = []
+    if campaigns_dir.exists():
+        for campaign_dir in sorted(campaigns_dir.iterdir()):
+            event_path = campaign_dir / "learning" / "flow-learning-events.jsonl"
+            if not campaign_dir.is_dir() or not event_path.exists():
+                continue
+            for line in event_path.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    event = json.loads(line)
+                    if event.get("brand_id") == slugify(brand_id):
+                        events.append(event)
+    defects = Counter(e["observation"] for e in events if e["event_type"] == "QA_DEFECT")
+    wins = Counter(e["observation"] for e in events if e["event_type"] == "QA_WIN")
+    event_types = Counter(e["event_type"] for e in events)
+    summary = {
+        "brand_id": slugify(brand_id),
+        "campaign_count_with_learning": len({e["campaign_id"] for e in events}),
+        "event_count": len(events),
+        "event_type_counts": dict(event_types),
+        "approved_learning_count": sum(1 for e in events if e.get("user_approved")),
+        "recurring_defects": [
+            {"pattern": issue, "count": count, "proposal_type": "GPT_REVIEW_REQUIRED"}
+            for issue, count in defects.most_common()
+        ],
+        "observed_wins": [{"pattern": issue, "count": count} for issue, count in wins.most_common()],
+        "performance_comparisons_require_matching_objective_audience_offer_format_and_time_window": True,
+        "next_action": "GPT_AUTHORS_VERSIONED_IMPROVEMENT; HUMAN_APPROVAL_REQUIRED",
+        "auto_prompt_rewrite": False,
+        "auto_memory_promotion": False,
+        "updated_at": utc_now_iso(),
+    }
+    out = brand_dir / "learning" / "flow-learning-summary.json"
+    write_json_atomic(out, summary)
+    return {"summary": summary, "path": str(out)}
+
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", default=None)
     parser.add_argument("--brand-id", required=True)
     parser.add_argument("--campaign-id", required=True)
     args = parser.parse_args(argv)
-    print(json.dumps(summarize_learning(args.brand_id, args.campaign_id, workspace_root=args.workspace), indent=2))
+    campaign = summarize_learning(args.brand_id, args.campaign_id, workspace_root=args.workspace)\n    brand = summarize_brand_learning(args.brand_id, workspace_root=args.workspace)\n    print(json.dumps({"campaign": campaign, "brand": brand}, indent=2))
     return 0
 
 
