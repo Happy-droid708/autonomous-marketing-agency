@@ -224,3 +224,10 @@ The deterministic pipeline now records a brief fact ledger (source type, confide
 
 
 **Structural contract CLI:** after editing a prompt package, run `python scripts/agency.py validate-prompt-contract --brand-id <id> --campaign-id <id>`. The `qc-prompts` command now combines the existing 11-dimension prompt QC with this structural contract audit and returns a failing exit code if either gate fails.
+
+
+## Production Excellence + Fail-Closed GPT Prompt Gate
+
+For every creative campaign, read [Creative Production Excellence Standard](./prompts/chatgpt/creative-production-excellence-standard.md). Apply its explicit quality requirements for story, character performance, natural skin microtexture, tactile fabric, layered backgrounds, product accuracy, physical motion, professional motion graphics, sound, editing and actual-media QA.
+
+**Prompt authority is enforced, not merely documented:** deterministic outputs from prompt_pipeline.py are compiler drafts only. They must never be pasted into a provider as final prompts. GPT authors the exact destination-specific final prompt; the record must have authoring_source=GPT, status=APPROVED, destination, version and matching SHA-256. Run [gpt_prompt_gate.py](./scripts/gpt_prompt_gate.py) immediately before each provider handoff. It returns the exact stored text unchanged or fails closed. It rejects non-GPT authors, unapproved status, wrong destinations, hash mismatches and provider-limit overflow. No auto-truncation, provider enhancer or fallback model is permitted.
