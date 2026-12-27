@@ -33,6 +33,6 @@ def detect() -> dict[str, Any]:
 
 def main() -> None:
     p=argparse.ArgumentParser(description=__doc__); p.add_argument("--json", action="store_true"); a=p.parse_args()
-    result=detect(); print(json.dumps(result, indent=2) if a.json else "\\n".join(["Detected: "+", ".join(result["harnesses"]),
+    result=detect(); print(json.dumps(result, indent=2) if a.json else "\n".join(["Detected: "+", ".join(result["harnesses"]),
         "Workspace hint: "+result["workspace_hint"], "MCP/browser/API access must be probed in the active harness."]))
 if __name__ == "__main__": main()

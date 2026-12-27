@@ -22,6 +22,13 @@ class RuntimeHardeningTests(unittest.TestCase):
   add_evidence(self.root,"gemtre","launch-1",claim="Organic traffic increased",evidence_type="THIRD_PARTY_ESTIMATE",source_url="https://example.com/report")
   p=self.root/"brands/gemtre/campaigns/launch-1/research/evidence.jsonl"
   self.assertEqual(audit_evidence(p)["unverified_claims"],1)
+ def test_evidence_audit_groups_punctuation_variants_as_corroborated(self):
+  add_evidence(self.root,"gemtre","launch-2",claim="Market size is $10B.",evidence_type="VERIFIED_FACT",source_url="https://a.example.com/1",verification_status="corroborated",independent_source_group="org-a")
+  add_evidence(self.root,"gemtre","launch-2",claim="Market size is $10B!",evidence_type="VERIFIED_FACT",source_url="https://b.example.com/2",verification_status="corroborated",independent_source_group="org-b")
+  p=self.root/"brands/gemtre/campaigns/launch-2/research/evidence.jsonl"
+  res=audit_evidence(p)
+  self.assertEqual(len(res["claims"]),1)
+  self.assertEqual(res["claims"][0]["status"],"corroborated")
  def test_evidence_rejects_non_http(self):
   with self.assertRaises(ValueError): add_evidence(self.root,"gemtre","launch-1",claim="x",evidence_type="VERIFIED_FACT",source_url="file:///etc/passwd")
  def test_dns_resolution_blocks_private_address(self):

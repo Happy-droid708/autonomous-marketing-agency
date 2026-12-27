@@ -40,11 +40,12 @@ def audit_evidence(path: str|Path) -> dict[str,Any]:
     p=Path(path); records=[]
     if p.exists():
       for n,line in enumerate(p.read_text(encoding="utf-8").splitlines(),1):
+        if not line.strip(): continue
         try: records.append(json.loads(line))
         except json.JSONDecodeError: raise ValueError(f"invalid JSONL at line {n}")
     groups={}
     for r in records:
-      key=re.sub(r"\\W+"," ",r.get("claim","").lower()).strip()
+      key=re.sub(r"\W+"," ",r.get("claim","").lower()).strip()
       groups.setdefault(key,[]).append(r)
     report=[]
     for claim,items in groups.items():

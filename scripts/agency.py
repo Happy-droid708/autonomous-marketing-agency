@@ -445,6 +445,14 @@ def main(argv: list[str] | None = None) -> int:
     p_efs.add_argument("--brand-id", required=True)
     p_efs.add_argument("--campaign-id", required=True)
 
+    sub.add_parser("runtime-check", help="Run harness-neutral local runtime capability probe (harness_bridge)")
+
+    p_cp = sub.add_parser("checkpoint-plan", help="Inspect atomic campaign checkpoint & resume plan")
+    p_cp.add_argument("--campaign-id", required=True)
+
+    p_ae = sub.add_parser("audit-evidence", help="Audit research evidence JSONL for corroboration & contradictions")
+    p_ae.add_argument("--file", required=True)
+
     args = parser.parse_args(argv)
     wm = _load("workspace_manager", "asset-manager/workspace_manager.py")
     re_eng = _load("reference_engine", "research-utils/reference_engine.py")
@@ -748,6 +756,16 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "export-flow-script":
         from prompt_pipeline import export_script_package
         print(json.dumps(export_script_package(args.brand_id, args.campaign_id, workspace_root=args.workspace), indent=2))
+    elif args.cmd == "runtime-check":
+        from runtime.harness_bridge import detect as detect_runtime
+        print(json.dumps(detect_runtime(), indent=2))
+    elif args.cmd == "checkpoint-plan":
+        from runtime.checkpoint_store import resume_plan
+        root = resolve_runtime_paths(explicit_workspace=args.workspace)["workspace_root"]
+        print(json.dumps(resume_plan(root, args.campaign_id), indent=2))
+    elif args.cmd == "audit-evidence":
+        from runtime.evidence_registry import audit_evidence
+        print(json.dumps(audit_evidence(args.file), indent=2))
     return 0
 
 
