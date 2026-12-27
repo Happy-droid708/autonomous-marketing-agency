@@ -171,3 +171,18 @@ Use [Google Flow Scene Executor](./prompts/google-flow/scene-execution-contract.
 **Prompt dependency rule:** Campaign Parent → Story Parent → Character/Product/Style/Environment bibles → Scene Child → provider-specific Flow prompt. Every scene must carry relevant inherited lock descriptions and reference assets; IDs alone or “same as previous scene” are insufficient. Keep parent versions and dependency edges so edits propagate only to affected scenes.
 
 **No hosted dependency:** these prompt contracts are local skill instructions and local workspace artifacts. Do not introduce a hosted service, database, API server, or paid model dependency just to use this hierarchy. Use whichever reasoning/browser/MCP capabilities the active harness already exposes, probe them before execution, and gracefully export prompts when Flow browser access is unavailable.
+
+## Multimodal Campaign Intelligence & Production Gates
+
+For campaign creation, follow the complete local production chain:
+1. ChatGPT prompt design and structured script: [Campaign Prompt Architect](./prompts/chatgpt/campaign-prompt-architect.md).
+2. Independent second-model review when Gemini is available: [Gemini Creative Red-Team](./prompts/gemini/campaign-creative-red-team.md). If unavailable, run the same review checklist locally and record that Gemini was not used.
+3. Canonical character/product/style/environment reference assets: [Image Identity Reference Engine](./prompts/image-generation/identity-reference-engine.md). Generated assets remain unreviewed until inspected.
+4. Voice bible and dialogue/audio handoff: [Voice Identity & Dialogue](./prompts/audio/voice-identity-and-dialogue.md). Use only available harness tools; do not assume voice cloning or provider APIs.
+5. One-scene-at-a-time Flow execution: [Google Flow Scene Executor](./prompts/google-flow/scene-execution-contract.md).
+6. Independent inspection of actual rendered media: [Scene Media Review](./prompts/quality/scene-media-review.md).
+7. Final local assembly with existing Edit-Kit/FFmpeg tools, followed by human approval.
+
+The deterministic pipeline now records a brief fact ledger (source type, confidence, assumptions, unknowns and approval gates) and runs structural checks for runtime reconciliation, lock references, compiled prompts and inherited parent versions. This audit is structural only: it does not verify factual truth or inspect generated media. See `contract_validation.scope` and `schemas/multimodal-production-manifest.schema.json`.
+
+**Local-only rule:** no hosted application, database, queue or always-on service is required. Use the active harness's already available browser/MCP/model tools, probe them at runtime, and export local prompt packages when a capability is absent. Never mark generation or QA complete without the actual artifact.
