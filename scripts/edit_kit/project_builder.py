@@ -92,7 +92,8 @@ def scaffold_motionkit_project(
     lead_words: list[str] | None = None,
     workspace_root: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Scaffold a brand-isolated HyperFrames + MotionKit + CreatorFX composition inside campaign generated-assets/."""
+    """Legacy local motion-graphics project generation is disabled; author and build graphics in Flow."""
+    assert_flow_only_operation("create_motion_graphics", destination="local_harness", tool="motionkit")
     if aspect not in ASPECT_SIZES:
         raise ValueError(f"Unsupported aspect {aspect!r}; choose from {sorted(ASPECT_SIZES)}")
 
