@@ -21,3 +21,11 @@ Always stop before publishing, ad spend, external messages, purchases, live webs
 - Run unit tests, schema validation, security scan, provenance audit and workflow-specific QA.
 - Deliver exact local paths and distinguish completed work from blocked/environment-dependent work.
 - Save a final checkpoint and concise campaign summary. Do not claim a live action succeeded without a returned success signal from the connected tool.
+
+
+## Google Flow-Only Creative Runtime
+- For every creative campaign, discover and screenshot the current authenticated Google Flow desktop UI capabilities before paid generation. Prefer Flow Agent when actually enabled; otherwise use supported native Flow editing and Scenebuilder.
+- All image/video/voice/music/SFX generation and all graphic/caption/video/audio editing, mixing, assembly and final export must execute inside Flow. The local harness may only plan, prompt-hash, checkpoint, inspect, measure, QA, learn and archive.
+- Validate the UI evidence with `scripts/flow_only_policy.py --capabilities-file <flow-ui-capabilities.json>`. Missing capabilities block the affected operation. Never route to FFmpeg, MotionKit, a DAW, external TTS or another media provider/editor.
+- Record Flow project, asset and history-version IDs with screenshots. A browser click is not proof of generation/edit completion.
+- After each independent QA pass, consume the automatically recorded evidence in `scripts/flow_learning_loop.py`. Summarize campaign and brand-wide patterns. GPT authors any new prompt versions; human approval is required before durable memory changes.
