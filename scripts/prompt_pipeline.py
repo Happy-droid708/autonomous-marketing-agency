@@ -806,7 +806,8 @@ def build_product_child_prompts(brief: dict[str, Any], refs: dict[str, Any]) -> 
                 "Do not invent unverified badges or extra components",
             ]),
             "reference_images": matched_imgs,
-            "reference_status": "reference_paths_present_unreviewed" if matched_imgs else "no_visual_reference_unverified_descriptors",\n            "visual_descriptor_provenance": "Reference paths require visual inspection before approval." if matched_imgs else "Generated placeholders are not factual product attributes; omit unsupported visual specifics.",
+            "reference_status": "reference_paths_present_unreviewed" if matched_imgs else "no_visual_reference_unverified_descriptors",
+            "visual_descriptor_provenance": "Reference paths require visual inspection before approval." if matched_imgs else "Generated placeholders are not factual product attributes; omit unsupported visual specifics.",
         }
         children.append(child)
     return children
